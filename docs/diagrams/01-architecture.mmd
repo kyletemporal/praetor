@@ -1,0 +1,35 @@
+flowchart TB
+  user(["👤 Operator / Approver"]):::human
+  ui["<b>Agent Command Center</b><br/>UI + JSON API · :8080"]:::cp
+
+  wf["<b>ScanWorkflow</b> · Temporal<br/>deterministic: plans · gates · waits for approval<br/>event history = audit trail"]:::temporal
+  cw["<b>Council workflow</b><br/>child · 3 stages"]:::temporal
+
+  gate{{"<b>policy_gate</b><br/>scope · tier · params · window · budget · approval<br/>checked in workflow AND in activity"}}:::safety
+
+  run["<b>run_tool</b><br/>passive worker"]:::worker
+  llm["<b>LLM activities</b><br/>triage · council stages"]:::worker
+  persist["<b>persist · audit</b>"]:::worker
+
+  sb["<b>Hardened sandboxes</b><br/>httpx · Trivy · Checkov · TruffleHog"]:::ext
+  models["<b>Models via LiteLLM</b><br/>Claude · Ollama · BYO"]:::ext
+  data[("<b>Postgres · MinIO</b><br/>findings · evidence · SIEM")]:::ext
+
+  m1["<b>M1 · intrusive pool</b><br/>own namespace + network<br/>via Nexus, human approval"]:::future
+
+  user --> ui -- "start · approve · query" --> wf
+  wf --> cw
+  wf --> gate
+  gate -- ALLOW --> run --> sb
+  wf --> llm --> models
+  cw --> llm
+  wf --> persist --> data
+  gate -. "approved intrusive (M1)" .-> m1
+
+  classDef human fill:#e8f0fe,stroke:#1a73e8,color:#000
+  classDef cp fill:#eef2fa,stroke:#5b6b85,color:#000
+  classDef temporal fill:#ede7f6,stroke:#5e35b1,color:#000
+  classDef safety fill:#fde2e2,stroke:#c0392b,color:#000,stroke-width:2px
+  classDef worker fill:#e3f2fd,stroke:#1565c0,color:#000
+  classDef ext fill:#e8f5e9,stroke:#2e7d32,color:#000
+  classDef future fill:#f5f5f5,stroke:#999,stroke-dasharray:5 5,color:#555

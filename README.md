@@ -12,6 +12,14 @@ DevSecOps automation, built on a [Temporal](https://temporal.io) (Python SDK) ha
 The LLM only ever selects from a typed, allow-listed tool catalog. It never runs raw commands
 and never decides what is in scope. See [CLAUDE.md](CLAUDE.md) for the ten invariants.
 
+## Architecture
+
+![PRAETOR architecture](docs/img/01-architecture.png)
+
+More: [engagement lifecycle](docs/img/02-engagement-lifecycle.png) ·
+[policy gate](docs/img/03-policy-gate.png) · [LLM Council](docs/img/04-council.png) ·
+[sandbox isolation](docs/img/05-isolation.png). Sources in `docs/diagrams/` (Mermaid).
+
 ## Status: M0 walking skeleton
 
 - Domain contracts (`Finding`, `Scope`, `Authorization`, `ToolSpec`, `ProposedAction`, `AuditEvent`, …)

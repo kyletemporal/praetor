@@ -1,0 +1,19 @@
+flowchart LR
+  worker["<b>Passive worker</b><br/>launches one throwaway<br/>container per action"]
+  subgraph A["lab-targets (internal)"]
+    httpx["httpx"] --> js["Juice Shop"]
+  end
+  subgraph B["scanner-egress"]
+    trivy["Trivy<br/><i>vuln DB only</i>"]
+  end
+  subgraph C["network: none"]
+    checkov["Checkov"]
+    th["TruffleHog<br/><i>no verification</i>"]
+  end
+  worker --> A
+  worker --> B
+  worker --> C
+  vol[("Read-only volumes<br/>lab-iac · lab-app")] -.-> C
+  hard["<b>Every sandbox</b><br/>read-only rootfs · cap-drop ALL<br/>no-new-privileges · uid 65534<br/>pids / mem / cpu limits<br/>argv only, no shell"]:::note
+  hard ~~~ worker
+  classDef note fill:#fff4d6,stroke:#b7791f,color:#000
