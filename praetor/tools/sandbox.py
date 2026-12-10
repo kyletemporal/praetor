@@ -16,6 +16,17 @@ import re
 from dataclasses import dataclass
 
 _SAFE_ARG = re.compile(r"^[A-Za-z0-9_.:/=,@+\-\[\]]{1,2048}$")
+# Named Docker volumes only (no "/" => never a host path), mounted at absolute paths.
+_VOLUME_NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,127}$")
+_MOUNT_PATH = re.compile(r"^/[a-z0-9_/.-]{0,255}$")
+_TMPFS_SIZE = re.compile(r"^[0-9]{1,4}m$")
+
+
+@dataclass(frozen=True, slots=True)
+class Mount:
+    volume: str  # a named Docker volume, never a host path
+    path: str
+    read_only: bool = True
 
 
 class SandboxError(RuntimeError):
@@ -39,19 +50,37 @@ class DockerSandbox:
     timeout_s: float = 120.0
     docker_bin: str = "docker"
 
-    def argv(self, image: str, args: list[str]) -> list[str]:
+    def argv(
+        self,
+        image: str,
+        args: list[str],
+        *,
+        network: str | None = None,
+        mounts: tuple[Mount, ...] = (),
+        tmpfs_size: str = "64m",
+    ) -> list[str]:
         for a in [image, *args]:
             if not _SAFE_ARG.match(a):
                 raise SandboxError(f"refusing unsafe sandbox argument {a!r}")
+        net = network or self.network
+        if not _VOLUME_NAME.match(net):
+            raise SandboxError(f"refusing network {net!r}")
+        if not _TMPFS_SIZE.match(tmpfs_size):
+            raise SandboxError(f"refusing tmpfs size {tmpfs_size!r}")
+        vol_args: list[str] = []
+        for m in mounts:
+            if not _VOLUME_NAME.match(m.volume) or not _MOUNT_PATH.match(m.path) or ".." in m.path:
+                raise SandboxError(f"refusing mount {m!r}: named volumes only")
+            vol_args += ["--volume", f"{m.volume}:{m.path}:{'ro' if m.read_only else 'rw'}"]
         cmd = [
             self.docker_bin,
             "run",
             "--rm",
             "--network",
-            self.network,
+            net,
             "--read-only",
             "--tmpfs",
-            "/tmp:rw,noexec,nosuid,size=64m",  # noqa: S108 - container-local tmpfs
+            f"/tmp:rw,noexec,nosuid,size={tmpfs_size}",  # noqa: S108 - container-local tmpfs
             "--cap-drop",
             "ALL",
             "--security-opt",
@@ -71,11 +100,19 @@ class DockerSandbox:
         ]
         if self.runtime:
             cmd += ["--runtime", self.runtime]
-        return [*cmd, image, *args]
+        return [*cmd, *vol_args, image, *args]
 
-    async def run(self, image: str, args: list[str]) -> SandboxResult:
+    async def run(
+        self,
+        image: str,
+        args: list[str],
+        *,
+        network: str | None = None,
+        mounts: tuple[Mount, ...] = (),
+        tmpfs_size: str = "64m",
+    ) -> SandboxResult:
         proc = await asyncio.create_subprocess_exec(
-            *self.argv(image, args),
+            *self.argv(image, args, network=network, mounts=mounts, tmpfs_size=tmpfs_size),
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

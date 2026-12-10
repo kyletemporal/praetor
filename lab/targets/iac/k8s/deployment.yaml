@@ -1,0 +1,25 @@
+# DELIBERATELY INSECURE - lab scan target only.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: juice-shop
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: juice-shop }
+  template:
+    metadata:
+      labels: { app: juice-shop }
+    spec:
+      hostNetwork: true
+      containers:
+        - name: juice-shop
+          image: bkimminich/juice-shop:latest
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            allowPrivilegeEscalation: true
+          env:
+            - name: DB_PASSWORD
+              value: "hunter2"

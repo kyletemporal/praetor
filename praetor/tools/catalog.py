@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from praetor.domain.models import ToolSpec
-from praetor.tools import httpx_tool
+from praetor.tools import checkov_tool, httpx_tool, trivy_tool
 from praetor.tools.base import Tool
 from praetor.tools.sandbox import DockerSandbox
 
@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 CATALOG: dict[str, ToolSpec] = {
     httpx_tool.SPEC.name: httpx_tool.SPEC,
+    trivy_tool.SPEC.name: trivy_tool.SPEC,
+    checkov_tool.SPEC.name: checkov_tool.SPEC,
 }
 
 
@@ -32,6 +34,17 @@ def build_tools(settings: Settings, *, max_tier_queue: str | None = None) -> dic
     impls: dict[str, Tool] = {
         httpx_tool.TOOL_NAME: httpx_tool.HttpxTool(
             mode=settings.SANDBOX_MODE, sandbox=sandbox, image=settings.HTTPX_IMAGE
+        ),
+        trivy_tool.TOOL_NAME: trivy_tool.TrivyTool(
+            sandbox=sandbox if settings.SANDBOX_MODE == "docker" else None,
+            image=settings.TRIVY_IMAGE,
+            egress_network=settings.SCANNER_EGRESS_NETWORK,
+            cache_volume=settings.SCAN_CACHE_VOLUME,
+        ),
+        checkov_tool.TOOL_NAME: checkov_tool.CheckovTool(
+            sandbox=sandbox if settings.SANDBOX_MODE == "docker" else None,
+            repo_volumes=settings.REPO_VOLUMES,
+            image=settings.CHECKOV_IMAGE,
         ),
     }
     assert set(impls) == set(CATALOG), "every catalog spec needs exactly one implementation"

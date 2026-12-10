@@ -66,6 +66,7 @@ def build_worker(
             llm_acts.council_review,
             llm_acts.council_chair,
             persist_acts.persist_finding,
+            persist_acts.persist_findings,
             persist_acts.record_audit,
         ],
     )

@@ -13,7 +13,7 @@ import asyncio
 from datetime import UTC, datetime
 
 from praetor.config.settings import get_settings
-from praetor.control_plane.engagements import lab_spec, start_engagement
+from praetor.control_plane.engagements import PRESETS, lab_spec, start_engagement
 from praetor.domain.engagement import ScanResult
 from praetor.workers.passive import connect
 
@@ -62,11 +62,12 @@ async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--engagement-id", default=f"lab-{datetime.now(UTC):%Y%m%d-%H%M%S}")
     ap.add_argument("--no-wait", action="store_true")
+    ap.add_argument("--preset", default="web", choices=sorted(PRESETS))
     args = ap.parse_args()
 
     s = get_settings()
     client = await connect(s)
-    handle = await start_engagement(client, s, lab_spec(s, args.engagement_id))
+    handle = await start_engagement(client, s, lab_spec(s, args.engagement_id, preset=args.preset))
     print(
         f"started {handle.id}  (Temporal UI: http://localhost:8233/namespaces/"
         f"{s.TEMPORAL_NAMESPACE}/workflows/{handle.id})"

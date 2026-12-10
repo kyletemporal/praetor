@@ -176,3 +176,19 @@ async def test_council_respects_budget() -> None:
     assert v.reviews == ()
     assert any("budget" in n for n in v.notes)
     assert v.total_cost_usd == 1.5  # stage 1 only; no further spend
+
+
+def test_council_rejects_duplicate_members() -> None:
+    import pytest
+
+    from praetor.domain.council import CouncilPolicy
+
+    with pytest.raises(ValueError, match="distinct"):
+        CouncilPolicy(members=("m", "m"), chairman="c")
+
+
+def test_settings_dedupe_council_members() -> None:
+    from praetor.config.settings import Settings
+
+    s = Settings(_env_file=None, COUNCIL_MODELS="a,b,a")
+    assert s.council_policy().members == ("a", "b")

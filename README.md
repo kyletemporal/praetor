@@ -19,12 +19,19 @@ and never decides what is in scope. See [CLAUDE.md](CLAUDE.md) for the ten invar
   window/budget → approval. Deny by default; excludes always win. Re-checked inside the tool activity.
 - **LLM gateway:** `LLMProvider` protocol + `LiteLLMProvider` (BYO: Anthropic, OpenAI, Google,
   Bedrock, Azure, OpenRouter, vLLM, Ollama), structured output via instructor, per-call token/cost usage.
-- **One PASSIVE tool:** `http_probe` (ProjectDiscovery httpx in a hardened, ephemeral container).
+- **Three PASSIVE tools**, each in a hardened, ephemeral container (read-only rootfs, no caps,
+  non-root, resource limits, per-tool network):
+  - `http_probe`: ProjectDiscovery httpx against in-scope URLs (lab-internal network only)
+  - `trivy_image`: Aqua Trivy CVE scan of a pinned container image (egress for the vuln DB only)
+  - `checkov_iac`: Checkov posture scan of Terraform/Kubernetes in a repo volume (`--network none`)
+- **Agent Command Center** at <http://localhost:8080>: launch engagements, watch the plan go
+  through `policy_gate`, approve actions, browse triaged findings and council verdicts, ask the
+  council ad-hoc questions. See [docs/DEMO.md](docs/DEMO.md).
 - **ScanWorkflow:** gate → run tool → LLM triage (re-validated) → council (if triggered) → persist.
 - **LLM Council:** `CouncilDeliberationWorkflow`, 3-stage multi-model deliberation ([docs/COUNCIL.md](docs/COUNCIL.md)).
 - **Lab:** Temporal, Postgres, MinIO, Ollama, worker, OWASP Juice Shop on an internal-only network.
 
-No active or intrusive tooling exists yet (M1).
+No active or intrusive tooling exists yet (M1). Integration roadmap: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
 
 ## Quickstart
 
@@ -45,21 +52,36 @@ authoritative audit trail).
 ### Bring your own model
 
 The lab defaults to a local Ollama model (`ollama/qwen2.5:1.5b`), so it runs with no API keys.
-To use a hosted provider, copy `.env.example` to `.env`, set a key, and pick LiteLLM model strings:
+That model is fine for the 4-finding web preset but too small to triage the image/IaC presets
+(triage degrades gracefully: findings keep their tool severity). For real triage, copy
+`.env.example` to `.env`, set a key, and pick LiteLLM model strings. The worker and API read
+`.env` from the repo root:
 
 ```bash
-DEFAULT_MODEL=anthropic/claude-sonnet-5-5
-COUNCIL_MODELS=anthropic/claude-sonnet-5-5,openai/gpt-5,gemini/gemini-2.5-pro
+ANTHROPIC_API_KEY=...
+DEFAULT_MODEL=anthropic/claude-opus-5-5
+COUNCIL_MODELS=anthropic/claude-opus-5-5,ollama/qwen2.5:1.5b   # members must be distinct
 CHAIRMAN_MODEL=anthropic/claude-opus-5-5
-docker compose -f lab/docker-compose.yml up -d
+docker compose -f lab/docker-compose.yml up -d worker api       # pick up the new .env
 ```
 
-### Control plane
+### Agent Command Center (control plane)
 
-```bash
-uv run uvicorn praetor.control_plane.api:app --reload
-# POST /engagements (EngagementSpec) · GET /engagements/{id} · POST /engagements/{id}/approvals
+The lab serves it at <http://localhost:8080> (FastAPI + a static UI). JSON API:
+
 ```
+GET  /api/config                       models, council, presets, tool catalog
+GET  /api/engagements                  list ScanWorkflows
+POST /api/engagements/lab {preset}     web | image | iac | full | scope-test
+POST /api/engagements                  arbitrary EngagementSpec
+GET  /api/engagements/{id}             live snapshot (query) or final result
+POST /api/engagements/{id}/approvals   approve a pending action (Temporal Update)
+GET  /api/engagements/{id}/audit       mirrored audit events
+POST /api/council {question, context}  ad-hoc council deliberation
+GET  /api/council[/{id}]
+```
+
+M0 has **no authentication** on the control plane; keep it on localhost.
 
 ## Repo map
 
@@ -68,20 +90,20 @@ praetor/
   domain/         Pydantic contracts + pure logic (council aggregation, triage guardrails)
   policy/         policy_gate, scope matching, sanitization: pure, workflow-safe
   llm/            LLMProvider / LiteLLMProvider, council prompts + stage calls
-  tools/          ToolSpec catalog, hardened docker sandbox, http_probe (httpx)
+  tools/          ToolSpec catalog, hardened docker sandbox, http_probe, trivy_image, checkov_iac
   activities/     run_tool, invoke_llm (triage), council stages, persist_finding, record_audit
   workflows/      ScanWorkflow, CouncilDeliberationWorkflow (import only domain/ + policy/)
   workers/        passive worker (praetor-passive); intrusive pool placeholder (M1)
-  control_plane/  FastAPI app, engagement builders
+  control_plane/  FastAPI app + Agent Command Center UI (static/), lab presets
   persistence/    SQLAlchemy models, repository, object store, Alembic migrations
   observability/  logging, SIEM audit mirror
   config/         Settings (env / .env)
   integrations/   (M5) SIEM, ticketing, SCM
-lab/              docker-compose lab + worker Dockerfile; targets/ documents in-scope targets
+lab/              docker-compose lab + worker Dockerfile; targets/ (incl. deliberately bad IaC)
 deploy/           terraform/ and helm/ (placeholders)
 tests/            unit/ replay/ safety/ integration/
 scripts/          run_engagement.py, check_imports.py
-docs/             PRD.md, BUILD_PROMPT.md, COUNCIL.md
+docs/             PRD.md, BUILD_PROMPT.md, COUNCIL.md, DEMO.md, INTEGRATIONS.md
 ```
 
 ## Development

@@ -22,7 +22,9 @@ with workflow.unsafe.imports_passed_through():
         ActionOutcomeKind,
         ApprovalRequest,
         AuditBatch,
+        EngagementSnapshot,
         EngagementSpec,
+        PersistBatch,
         PersistInput,
         RunToolInput,
         RunToolOutput,
@@ -73,6 +75,9 @@ class ScanWorkflow:
         self._audit: list[AuditEvent] = []
         self._seq = 0
         self._phase = "starting"
+        self._outcomes: list[ActionOutcome] = []
+        self._n_findings = 0
+        self._council_convened = 0
 
     # ------------------------------------------------------------------ handlers
 
@@ -83,6 +88,20 @@ class ScanWorkflow:
     @workflow.query
     def pending_approvals(self) -> list[ProposedAction]:
         return list(self._pending.values())
+
+    @workflow.query
+    def snapshot(self) -> EngagementSnapshot:
+        return EngagementSnapshot(
+            engagement_id=self._spec.roe.engagement_id,
+            label=self._spec.label,
+            phase=self._phase,
+            actions=tuple(self._outcomes),
+            findings=self._n_findings,
+            pending_approvals=tuple(self._pending.values()),
+            council_convened=self._council_convened,
+            budget=self._budget,
+            plan=self._spec.plan,
+        )
 
     @workflow.update
     async def approve(self, req: ApprovalRequest) -> str:
@@ -276,17 +295,27 @@ class ScanWorkflow:
             notes.append("LLM budget exhausted; triage skipped")
             return untriaged
         self._phase = "triage"
+        # Bound tokens: triage only the most severe N findings; the rest stay untriaged.
+        to_triage = sorted(findings, key=lambda f: -f.severity.rank)[
+            : self._spec.triage_max_findings
+        ]
+        if not to_triage:
+            return untriaged
+        if len(to_triage) < len(findings):
+            notes.append(f"triaged the {len(to_triage)} most severe of {len(findings)} findings")
         try:
             out = await workflow.execute_activity(
                 "invoke_llm",
-                TriageInput(engagement_id=self._spec.roe.engagement_id, findings=tuple(findings)),
+                TriageInput(engagement_id=self._spec.roe.engagement_id, findings=tuple(to_triage)),
                 result_type=TriageOutput,
                 task_queue=self._spec.passive_task_queue,
                 start_to_close_timeout=LLM_TIMEOUT,
                 retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2), maximum_attempts=3),
             )
         except ActivityError as e:
-            notes.append(f"triage unavailable: {e.cause or e}")
+            # Keep the note short: the full error lives in the event history.
+            reason = str(e.cause or e).strip().splitlines()[0][:160]
+            notes.append(f"triage unavailable (findings kept at tool severity): {reason}")
             return untriaged
         self._budget.charge(out.usage)
         self._emit(
@@ -318,31 +347,51 @@ class ScanWorkflow:
         )
         catalog = {s.name: s for s in specs}
 
-        outcomes: list[ActionOutcome] = []
+        outcomes = self._outcomes
         findings: dict[str, Finding] = {}
         for action in spec.plan:
             o, fs = await self._execute(action, catalog)
             outcomes.append(o)
             for f in fs:
                 findings.setdefault(f.dedup_key, f)
+            self._n_findings = len(findings)
             await self._flush_audit()
 
         triaged = await self._triage(list(findings.values()), notes)
 
         verdicts: list[CouncilVerdict] = []
-        for i, tf in enumerate(triaged):
-            if not should_convene(spec.council, finding=tf.finding):
-                continue
+        if workflow.patched("council-on-tool-severity-v1"):
+            # Convene on what the TOOL reported (triage may not downgrade its way out of
+            # review), most severe first, capped per engagement.
+            candidates = sorted(
+                (
+                    i
+                    for i, tf in enumerate(triaged)
+                    if should_convene(spec.council, finding=findings[tf.finding.dedup_key])
+                    or should_convene(spec.council, finding=tf.finding)
+                ),
+                key=lambda i: -findings[triaged[i].finding.dedup_key].severity.rank,
+            )[: spec.council_max_deliberations]
+        else:
+            candidates = [
+                i
+                for i, tf in enumerate(triaged)
+                if should_convene(spec.council, finding=tf.finding)
+            ]
+        for i in candidates:
+            tf = triaged[i]
             if self._budget.llm_cost_usd >= spec.roe.max_llm_cost_usd:
                 notes.append("LLM budget exhausted; council skipped")
                 break
             assert spec.council is not None
             self._phase = f"council:{tf.finding.dedup_key}"
+            self._council_convened += 1
             self._emit(AuditEventType.COUNCIL_CONVENED, detail={"finding": tf.finding.dedup_key})
+            reported = findings[tf.finding.dedup_key].severity.value
             v = await deliberate(
                 question=(
-                    f"Is this finding a true positive, and is '{tf.finding.severity.value}'"
-                    " the right severity? Recommend next steps within a PASSIVE scope."
+                    f"Is this finding a true positive, and is '{reported}' (tool-reported) the "
+                    "right severity? Recommend next steps within a PASSIVE scope."
                 ),
                 context=tf.finding.model_dump_json(),
                 policy=spec.council,
@@ -364,7 +413,23 @@ class ScanWorkflow:
             )
 
         self._phase = "persisting"
-        for tf in triaged:
+        batched = workflow.patched("persist-batch-v1")
+        if batched:
+            for start in range(0, len(triaged), 50):
+                chunk = tuple(triaged[start : start + 50])
+                await workflow.execute_activity(
+                    "persist_findings",
+                    PersistBatch(engagement_id=spec.roe.engagement_id, items=chunk),
+                    start_to_close_timeout=SHORT,
+                    task_queue=spec.passive_task_queue,
+                    retry_policy=RetryPolicy(maximum_attempts=5),  # upsert: idempotent
+                )
+                for tf in chunk:
+                    self._emit(
+                        AuditEventType.FINDING_PERSISTED,
+                        detail={"dedup_key": tf.finding.dedup_key},
+                    )
+        for tf in () if batched else triaged:  # pre-v1 histories: one activity per finding
             await workflow.execute_activity(
                 "persist_finding",
                 PersistInput(

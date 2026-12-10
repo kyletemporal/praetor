@@ -37,9 +37,14 @@ async def _replay(history: WorkflowHistory) -> None:
 
 
 def _record(name: str, history: WorkflowHistory) -> None:
+    """Saved as <name>__<workflow_id>.json: child workflow ids derive from the parent id, so
+    replay must use the original id."""
     if RECORD:
         HISTORIES.mkdir(exist_ok=True)
-        (HISTORIES / f"{name}.json").write_text(json.dumps(json.loads(history.to_json()), indent=1))
+        for old in HISTORIES.glob(f"{name}__*.json"):
+            old.unlink()
+        path = HISTORIES / f"{name}__{history.workflow_id}.json"
+        path.write_text(json.dumps(json.loads(history.to_json()), indent=1))
 
 
 async def test_council_workflow_runs_and_replays(temporal_env: WorkflowEnvironment) -> None:
@@ -69,7 +74,7 @@ async def test_council_workflow_runs_and_replays(temporal_env: WorkflowEnvironme
     assert acts.count("council_review") == 3
     assert acts.count("council_chair") == 1
     await _replay(history)
-    _record("council_deliberation", history)
+    # council_deliberation.json (recorded at M0) stays as the committed baseline.
 
 
 async def test_scan_workflow_runs_and_replays(temporal_env: WorkflowEnvironment) -> None:
@@ -108,7 +113,8 @@ async def test_scan_workflow_runs_and_replays(temporal_env: WorkflowEnvironment)
     assert tf.finding.severity is Severity.MEDIUM
     assert tf.triage is not None
     assert tf.triage["guardrails"]
-    assert res.council == ()  # MEDIUM after triage: council not triggered
+    # Council convenes on the TOOL-reported severity (HIGH), even though triage lowered it.
+    assert len(res.council) == 1
     assert res.budget.actions_taken == 1
     assert res.budget.llm_cost_usd > 0
 
@@ -116,10 +122,11 @@ async def test_scan_workflow_runs_and_replays(temporal_env: WorkflowEnvironment)
     acts = scheduled_activity_types(history)
     assert acts.count("run_tool") == 1
     assert "invoke_llm" in acts
-    assert "persist_finding" in acts
+    assert "persist_findings" in acts  # batched since patch persist-batch-v1
     assert "record_audit" in acts
     await _replay(history)
-    _record("scan_basic", history)
+    # scan_basic.json (pre-patch) stays committed to prove old histories still replay.
+    _record("scan_patched_v1", history)
 
 
 async def test_scan_with_council_child_replays(temporal_env: WorkflowEnvironment) -> None:
@@ -149,6 +156,9 @@ async def test_scan_with_council_child_replays(temporal_env: WorkflowEnvironment
     await _replay(await handle.fetch_history())
 
 
-@pytest.mark.parametrize("path", sorted(HISTORIES.glob("*.json")), ids=lambda p: p.stem)
+@pytest.mark.parametrize(
+    "path", sorted(HISTORIES.glob("*.json")), ids=lambda p: p.stem.split("__")[0]
+)
 async def test_committed_histories_replay(path: Path) -> None:
-    await _replay(WorkflowHistory.from_json(path.stem, json.loads(path.read_text())))  # noqa: ASYNC240
+    wf_id = path.stem.split("__", 1)[1] if "__" in path.stem else path.stem
+    await _replay(WorkflowHistory.from_json(wf_id, json.loads(path.read_text())))  # noqa: ASYNC240

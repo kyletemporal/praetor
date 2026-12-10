@@ -1,0 +1,680 @@
+[
+ {
+  "check_type": "kubernetes",
+  "results": {
+   "failed_checks": [
+    {
+     "check_id": "CKV_K8S_16",
+     "check_name": "Container should not be privileged",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_8",
+     "check_name": "Liveness Probe Should be Configured",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_13",
+     "check_name": "Memory limits should be set",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_14",
+     "check_name": "Image Tag should be fixed - not latest or blank",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_10",
+     "check_name": "CPU requests should be set",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_22",
+     "check_name": "Use read-only filesystem for containers where possible",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_31",
+     "check_name": "Ensure that the seccomp profile is set to docker/default or runtime/default",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_23",
+     "check_name": "Minimize the admission of root containers",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_40",
+     "check_name": "Containers should run as a high UID to avoid host conflict",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_19",
+     "check_name": "Containers should not share the host network namespace",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_28",
+     "check_name": "Minimize the admission of containers with the NET_RAW capability",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_38",
+     "check_name": "Ensure that Service Account Tokens are only mounted where necessary",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_11",
+     "check_name": "CPU limits should be set",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_29",
+     "check_name": "Apply security context to your pods and containers",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_21",
+     "check_name": "The default namespace should not be used",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_12",
+     "check_name": "Memory requests should be set",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_20",
+     "check_name": "Containers should not run with allowPrivilegeEscalation",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_9",
+     "check_name": "Readiness Probe Should be Configured",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_37",
+     "check_name": "Minimize the admission of containers with capabilities assigned",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_K8S_43",
+     "check_name": "Image should use digest",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Deployment.default.juice-shop",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_K8S_6",
+     "check_name": "Minimize the admission of pods which lack an associated NetworkPolicy",
+     "file_path": "/k8s/deployment.yaml",
+     "file_line_range": [
+      2,
+      25
+     ],
+     "resource": "Pod.default.juice-shop.app-juice-shop",
+     "guideline": null,
+     "severity": null
+    }
+   ]
+  },
+  "summary": {
+   "passed": 68,
+   "failed": 21,
+   "skipped": 0,
+   "parsing_errors": 0,
+   "resource_count": 2,
+   "checkov_version": "3.4.14"
+  }
+ },
+ {
+  "check_type": "terraform",
+  "results": {
+   "failed_checks": [
+    {
+     "check_id": "CKV_AWS_54",
+     "check_name": "Ensure S3 bucket has block public policy enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      10,
+      16
+     ],
+     "resource": "aws_s3_bucket_public_access_block.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_53",
+     "check_name": "Ensure S3 bucket has block public ACLS enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      10,
+      16
+     ],
+     "resource": "aws_s3_bucket_public_access_block.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_55",
+     "check_name": "Ensure S3 bucket has ignore public ACLs enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      10,
+      16
+     ],
+     "resource": "aws_s3_bucket_public_access_block.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_56",
+     "check_name": "Ensure S3 bucket has 'restrict_public_buckets' enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      10,
+      16
+     ],
+     "resource": "aws_s3_bucket_public_access_block.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_24",
+     "check_name": "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      18,
+      37
+     ],
+     "resource": "aws_security_group.admin",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_157",
+     "check_name": "Ensure that RDS instances have Multi-AZ enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_226",
+     "check_name": "Ensure DB instance gets all minor upgrades automatically",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_293",
+     "check_name": "Ensure that AWS database instances have deletion protection enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_16",
+     "check_name": "Ensure all data stored in the RDS is securely encrypted at rest",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_129",
+     "check_name": "Ensure that respective logs of Amazon Relational Database Service (Amazon RDS) are enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_161",
+     "check_name": "Ensure RDS database has IAM authentication enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_118",
+     "check_name": "Ensure that enhanced monitoring is enabled for Amazon RDS instances",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_17",
+     "check_name": "Ensure all data stored in RDS is not publicly accessible",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_353",
+     "check_name": "Ensure that RDS instances have performance insights enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_287",
+     "check_name": "Ensure IAM policies does not allow credentials exposure",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_289",
+     "check_name": "Ensure IAM policies does not allow permissions management / resource exposure without constraints",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_286",
+     "check_name": "Ensure IAM policies does not allow privilege escalation",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_288",
+     "check_name": "Ensure IAM policies does not allow data exfiltration",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_355",
+     "check_name": "Ensure no IAM policies documents allow \"*\" as a statement's resource for restrictable actions",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_290",
+     "check_name": "Ensure IAM policies does not allow write access without constraints",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_63",
+     "check_name": "Ensure no IAM policies documents allow \"*\" as a statement's actions",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_62",
+     "check_name": "Ensure IAM policies that allow full \"*-*\" administrative privileges are not created",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_AWS_5",
+     "check_name": "Ensure that Security Groups are attached to another resource",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      18,
+      37
+     ],
+     "resource": "aws_security_group.admin",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_21",
+     "check_name": "Ensure all data stored in the S3 bucket have versioning enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      6,
+      8
+     ],
+     "resource": "aws_s3_bucket.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_AWS_62",
+     "check_name": "Ensure S3 buckets should have event notifications enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      6,
+      8
+     ],
+     "resource": "aws_s3_bucket.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_AWS_30",
+     "check_name": "Ensure Postgres RDS as aws_db_instance has Query Logging enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_AWS_61",
+     "check_name": "Ensure that an S3 bucket has a lifecycle configuration",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      6,
+      8
+     ],
+     "resource": "aws_s3_bucket.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_AWS_6",
+     "check_name": "Ensure that S3 bucket has a Public Access block",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      6,
+      8
+     ],
+     "resource": "aws_s3_bucket.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_AWS_40",
+     "check_name": "Ensure AWS IAM policy does not allow full IAM privileges",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      51,
+      57
+     ],
+     "resource": "aws_iam_policy.ci",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_145",
+     "check_name": "Ensure that S3 buckets are encrypted with KMS by default",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      6,
+      8
+     ],
+     "resource": "aws_s3_bucket.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV2_AWS_60",
+     "check_name": "Ensure RDS instance with copy tags to snapshots is enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      39,
+      49
+     ],
+     "resource": "aws_db_instance.orders",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_144",
+     "check_name": "Ensure that S3 bucket has cross-region replication enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      6,
+      8
+     ],
+     "resource": "aws_s3_bucket.customer_exports",
+     "guideline": null,
+     "severity": null
+    },
+    {
+     "check_id": "CKV_AWS_18",
+     "check_name": "Ensure the S3 bucket has access logging enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      6,
+      8
+     ],
+     "resource": "aws_s3_bucket.customer_exports",
+     "guideline": null,
+     "severity": null
+    }
+   ]
+  },
+  "summary": {
+   "passed": 15,
+   "failed": 33,
+   "skipped": 0,
+   "parsing_errors": 0,
+   "resource_count": 5,
+   "checkov_version": "3.4.14"
+  }
+ }
+]

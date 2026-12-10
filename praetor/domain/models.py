@@ -142,6 +142,7 @@ class Scope(_Frozen):
     cidrs: tuple[str, ...] = ()
     account_ids: tuple[str, ...] = ()
     repos: tuple[str, ...] = ()  # "org/repo"
+    images: tuple[str, ...] = ()  # "registry/repo:tag", or "registry/repo:*" for any tag
     excludes: tuple[str, ...] = ()  # any of: domain, wildcard, IP, CIDR, account id, repo
 
     @field_validator("domains")
@@ -174,11 +175,33 @@ class Scope(_Frozen):
                 out.append(_validate_scope_entry(e.rstrip(".")))
         return tuple(out)
 
+    @field_validator("images")
+    @classmethod
+    def _images(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        out = []
+        for i in v:
+            i = i.strip().lower()
+            if not IMAGE_PATTERN_RE.match(i):
+                raise ValueError(f"invalid image scope entry {i!r}")
+            out.append(i)
+        return tuple(out)
+
     @model_validator(mode="after")
     def _non_empty(self) -> Self:
-        if not (self.domains or self.cidrs or self.account_ids or self.repos):
+        if not (self.domains or self.cidrs or self.account_ids or self.repos or self.images):
             raise ValueError("scope must allow at least one target")
         return self
+
+
+# registry/path[:tag|:*][@sha256:digest], lowercase, no shell metacharacters
+IMAGE_REF_RE = re.compile(
+    r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*"
+    r"(:[a-z0-9_][a-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$"
+)
+IMAGE_PATTERN_RE = re.compile(
+    r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*"
+    r"(:(\*|[a-z0-9_][a-z0-9_.-]{0,127}))?$"
+)
 
 
 def _looks_like_cidr(s: str) -> bool:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
 from praetor.domain.council import Opinion, PeerReview, Synthesis
 from praetor.domain.engagement import (
@@ -56,9 +57,20 @@ class LLMActivities:
                 + fence_untrusted("tool", json.dumps(payload, indent=1), 12_000),
             },
         ]
-        res = await self.provider.structured(
-            messages, TriageModelOutput, model=inp.model, task="triage"
-        )
+        try:
+            res = await self.provider.structured(
+                messages, TriageModelOutput, model=inp.model, task="triage"
+            )
+        except Exception as e:
+            if type(e).__name__ == "InstructorRetryException":
+                # The model answered but never matched the schema; another attempt with the
+                # same model and input won't help. Fail fast with a readable reason.
+                raise ApplicationError(
+                    "model output did not match the triage schema after retries",
+                    type="TriageSchemaMismatch",
+                    non_retryable=True,
+                ) from e
+            raise
         return TriageOutput(verdicts=tuple(res.value.verdicts), usage=res.usage)
 
     # ---- council stages (one activity per model call)

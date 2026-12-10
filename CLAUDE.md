@@ -42,9 +42,11 @@ decides what is in scope.
 
 ## Build order
 
-- **M0 (done):** domain contracts, safety core (`policy_gate`), LiteLLM gateway, one PASSIVE tool
-  (`http_probe`), ScanWorkflow (run tool → triage → persist), passive worker, lab
-  (Temporal, Postgres, MinIO, Ollama, Juice Shop), LLM Council workflow, tests.
+- **M0 (done):** domain contracts, safety core (`policy_gate`), LiteLLM gateway, PASSIVE tools
+  (`http_probe`, `trivy_image`, `checkov_iac`), ScanWorkflow (run tool → triage → council →
+  persist; behaviour changes gated by `workflow.patched("council-on-tool-severity-v1")` and
+  `"persist-batch-v1"`), passive worker, Agent Command Center (`control_plane/`), lab
+  (Temporal, Postgres, MinIO, Ollama, Juice Shop, lab IaC), LLM Council workflow, tests.
 - **M1:** ACTIVE tooling (nuclei/naabu/subfinder) behind the gate; isolated intrusive pool
   (own namespace `praetor-intrusive`, task queue, network, gVisor/Firecracker), reached
   from the engagement namespace via **Nexus**; resolved-IP scope re-check before execution;

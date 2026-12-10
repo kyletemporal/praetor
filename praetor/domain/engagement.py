@@ -35,6 +35,9 @@ class EngagementSpec(_M):
     triage: bool = True
     approval_timeout_s: int = Field(default=3600, ge=1, le=7 * 24 * 3600)
     passive_task_queue: str = "praetor-passive"
+    triage_max_findings: int = Field(default=25, ge=0, le=200)  # most severe first
+    council_max_deliberations: int = Field(default=2, ge=0, le=20)
+    label: str = Field(default="", max_length=200)
 
 
 # --------------------------------------------------------------------------- activities
@@ -81,6 +84,25 @@ class TriageModelOutput(BaseModel):
 class TriageOutput(_M):
     verdicts: tuple[TriageVerdict, ...]
     usage: LLMUsage
+
+
+class PersistBatch(_M):
+    engagement_id: str
+    items: tuple[TriagedFinding, ...]
+
+
+class EngagementSnapshot(_M):
+    """Live view for the command center (workflow query)."""
+
+    engagement_id: str
+    label: str
+    phase: str
+    actions: tuple[ActionOutcome, ...]
+    findings: int
+    pending_approvals: tuple[ProposedAction, ...]
+    council_convened: int
+    budget: Budget
+    plan: tuple[ProposedAction, ...]
 
 
 class PersistInput(_M):
@@ -151,3 +173,7 @@ class ScanResult(_M):
     council: tuple[CouncilVerdict, ...] = ()
     budget: Budget
     notes: tuple[str, ...] = ()
+
+
+PersistBatch.model_rebuild()
+EngagementSnapshot.model_rebuild()

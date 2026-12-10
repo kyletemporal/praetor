@@ -146,3 +146,12 @@ class FindingRepository:
                 .order_by(FindingRow.severity, FindingRow.title)
             )
             return list(res.scalars())
+
+    async def list_audit(self, workflow_id: str) -> list[AuditRow]:
+        async with self.sessions() as s:
+            res = await s.execute(
+                select(AuditRow)
+                .where(AuditRow.workflow_id == workflow_id)
+                .order_by(AuditRow.at, AuditRow.event_id)
+            )
+            return list(res.scalars())

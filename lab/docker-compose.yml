@@ -3,9 +3,12 @@
 # launched by the worker onto that network only; the worker itself is NOT on it.
 #
 #   docker compose -f lab/docker-compose.yml up -d --build
-#   uv run python scripts/run_engagement.py
+#   open http://localhost:8080          # Agent Command Center
 #
 # Temporal UI: http://localhost:8233   MinIO console: http://localhost:9001
+#
+# Models and API keys come from ../.env (repo root, gitignored); without it the lab falls
+# back to the local Ollama model.
 
 name: praetor-lab
 
@@ -18,16 +21,20 @@ x-praetor-env: &praetor-env
   S3_SECRET_ACCESS_KEY: praetor-dev-secret
   S3_BUCKET: praetor-evidence
   OLLAMA_API_BASE: http://ollama:11434
-  DEFAULT_MODEL: ${DEFAULT_MODEL:-ollama/qwen2.5:1.5b}
-  COUNCIL_MODELS: ${COUNCIL_MODELS:-ollama/qwen2.5:1.5b}
-  CHAIRMAN_MODEL: ${CHAIRMAN_MODEL:-ollama/qwen2.5:1.5b}
   SANDBOX_MODE: docker
   SANDBOX_NETWORK: praetor-lab-targets
+  SCANNER_EGRESS_NETWORK: praetor-scanner-egress
+  SCAN_CACHE_VOLUME: praetor-scan-cache
   HTTPX_IMAGE: projectdiscovery/httpx:v1.13.1
-  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-  GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
-  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  TRIVY_IMAGE: aquasec/trivy:0.58.1
+  CHECKOV_IMAGE: bridgecrew/checkov:latest
+  TEMPORAL_UI_URL: http://localhost:8233
+
+x-env-file: &env-file
+  # Model choice + provider keys (DEFAULT_MODEL, COUNCIL_MODELS, CHAIRMAN_MODEL,
+  # ANTHROPIC_API_KEY, ...). Optional: absent => local Ollama defaults.
+  - path: ../.env
+    required: false
 
 services:
   # ------------------------------------------------------------------ infrastructure
@@ -100,9 +107,22 @@ services:
     networks: [core]
     restart: "no"
 
+  iac-seed:
+    # Copies the deliberately-misconfigured IaC target into a named volume that the
+    # Checkov sandbox mounts read-only, and prepares the scanner cache volume.
+    image: alpine:3
+    volumes:
+      - ./targets/iac:/seed:ro
+      - lab-iac:/out
+      - scan-cache:/cache
+    command: ["sh", "-c", "rm -rf /out/* && cp -a /seed/. /out/ && chmod -R a+rX /out && mkdir -p /cache/trivy && chown -R 65534:65534 /cache"]
+    networks: [scanner-egress]   # also makes compose create the scanner network
+    restart: "no"
+
   worker:
     build: { context: .., dockerfile: lab/Dockerfile }
     environment: *praetor-env
+    env_file: *env-file
     command: ["python", "-m", "praetor.workers.passive"]
     # M0 ONLY: the worker launches ephemeral, hardened tool containers via the host Docker
     # daemon. The socket is root-equivalent; M1 replaces this with a dedicated sandbox
@@ -113,7 +133,21 @@ services:
       migrate: { condition: service_completed_successfully }
       minio: { condition: service_started }
       juice-shop: { condition: service_started }
+      iac-seed: { condition: service_completed_successfully }
     networks: [core]   # deliberately NOT on praetor-lab-targets
+    restart: unless-stopped
+
+  api:
+    # Agent Command Center + control-plane API: http://localhost:8080
+    build: { context: .., dockerfile: lab/Dockerfile }
+    environment: *praetor-env
+    env_file: *env-file
+    command: ["uvicorn", "praetor.control_plane.api:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports: ["8080:8080"]
+    depends_on:
+      temporal: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    networks: [core]
     restart: unless-stopped
 
   # ------------------------------------------------------------------ targets (in scope)
@@ -127,6 +161,10 @@ services:
 
 networks:
   core: {}
+  scanner-egress:
+    # Artifact scanners (Trivy) need the vuln DB + registry; they get egress here and
+    # nothing else: not the targets network, not core, no Docker socket.
+    name: praetor-scanner-egress
   targets:
     name: praetor-lab-targets   # fixed name: SANDBOX_NETWORK refers to it
     internal: true              # no egress, no host route
@@ -135,6 +173,8 @@ networks:
         - subnet: 172.30.99.0/24
 
 volumes:
+  lab-iac: { name: praetor-lab-iac }
+  scan-cache: { name: praetor-scan-cache }
   temporal-data: {}
   pg-data: {}
   minio-data: {}

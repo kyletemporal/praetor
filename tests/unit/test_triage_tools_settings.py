@@ -141,10 +141,10 @@ def test_httpx_refuses_results_from_excluded_resolved_ip() -> None:
 
 
 def test_catalog_is_passive_only_in_m0() -> None:
-    assert set(CATALOG) == {"http_probe"}
+    assert set(CATALOG) == {"http_probe", "trivy_image", "checkov_iac"}
     assert all(s.tier is RiskTier.PASSIVE and s.idempotent for s in CATALOG.values())
     assert not any("shell" in n or "exec" in n for n in CATALOG)
-    assert [t.name for t in as_mcp_tools()] == ["http_probe"]
+    assert sorted(t.name for t in as_mcp_tools()) == sorted(CATALOG)
 
 
 # --------------------------------------------------------------------------- sandbox

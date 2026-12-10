@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRAETOR · Agent Command Center</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #121722; --panel2: #171d2b; --line: #232b3d; --text: #e6e9ef;
+    --muted: #8b93a7; --accent: #7aa2ff; --ok: #3fb984; --warn: #e0a83a; --bad: #e5534b;
+    --crit: #ff4d6d; --high: #ff8c42; --med: #f2c94c; --low: #6fb3ff; --info: #8b93a7;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px;
+           border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .08em; }
+  header h1 span { color: var(--muted); font-weight: 400; letter-spacing: 0; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.auth { color: var(--warn); border-color: #5a4520; }
+  .spacer { flex: 1; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 6px 10px; cursor: pointer; font: inherit; border-radius: 6px; }
+  nav button.on { color: var(--text); background: var(--panel2); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 0; min-height: calc(100vh - 53px); }
+  aside { border-right: 1px solid var(--line); padding: 16px; background: var(--panel); }
+  section.view { padding: 20px 24px; overflow: auto; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  h3 { margin: 0 0 8px; font-size: 15px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  .btn { display: block; width: 100%; text-align: left; background: var(--panel2); color: var(--text);
+         border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; cursor: pointer; font: inherit; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: #1c2a4d; border-color: #2c4380; }
+  .btn small { display: block; color: var(--muted); font-size: 11px; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { padding: 7px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 12.5px; }
+  .list li:hover, .list li.sel { background: var(--panel2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.RUNNING { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .dot.COMPLETED { background: var(--ok); } .dot.FAILED, .dot.TERMINATED, .dot.TIMED_OUT { background: var(--bad); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; }
+  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 110px; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--panel2); }
+  .sev { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; color: #0b0e14; text-transform: uppercase; }
+  .sev.critical { background: var(--crit); } .sev.high { background: var(--high); } .sev.medium { background: var(--med); }
+  .sev.low { background: var(--low); } .sev.info { background: var(--info); }
+  .pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .pill.executed, .pill.allow { color: var(--ok); border-color: #1f5a43; }
+  .pill.denied, .pill.deny, .pill.failed { color: var(--bad); border-color: #6b2a27; }
+  .pill.approval_expired, .pill.needs_approval { color: var(--warn); border-color: #5a4520; }
+  .tier { font-size: 10px; font-weight: 700; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; }
+  .tier.PASSIVE { background: #173a2c; color: var(--ok); } .tier.ACTIVE { background: #3a3317; color: var(--med); }
+  .tier.INTRUSIVE, .tier.EXPLOIT { background: #3d1b1b; color: var(--bad); }
+  .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--panel2); margin: 6px 0 2px; }
+  .bar div { height: 100%; }
+  .detail { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 4px 0 8px; white-space: pre-wrap; font-size: 12.5px; }
+  .phase { font-family: var(--mono); color: var(--accent); }
+  .stages { display: flex; gap: 8px; margin: 8px 0 12px; }
+  .stage { flex: 1; text-align: center; padding: 8px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .stage.on { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .stage.done { border-color: #1f5a43; color: var(--ok); }
+  textarea, input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  label { display: block; color: var(--muted); font-size: 12px; margin: 8px 0 4px; }
+  .conf { font-size: 28px; font-weight: 700; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .empty { color: var(--muted); padding: 30px; text-align: center; }
+  .timeline { font-size: 12px; }
+  .timeline div { padding: 4px 0; border-bottom: 1px dashed var(--line); display: grid; grid-template-columns: 90px 170px 1fr; gap: 10px; }
+  .approve { display: flex; gap: 8px; align-items: center; }
+  .approve input { max-width: 260px; }
+  .approve button { width: auto; display: inline-block; margin: 0; }
+  .err { color: var(--bad); font-size: 12px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PRAETOR <span>Agent Command Center</span></h1>
+  <span class="badge auth">AUTHORIZED USE ONLY · lab scope-locked</span>
+  <nav>
+    <button data-view="engagements" class="on">Engagements</button>
+    <button data-view="council">LLM Council</button>
+    <button data-view="catalog">Tool catalog &amp; policy</button>
+  </nav>
+  <span class="spacer"></span>
+  <span class="badge" id="models">models…</span>
+  <a id="temporal-link" target="_blank" rel="noopener">Temporal UI ↗</a>
+</header>
+<main>
+  <aside>
+    <h2>Launch (lab)</h2>
+    <div id="presets"></div>
+    <h2 style="margin-top:18px">Engagements</h2>
+    <ul class="list" id="eng-list"><li class="muted">loading…</li></ul>
+  </aside>
+
+  <section class="view" id="view-engagements"><div class="empty">Select or launch an engagement.</div></section>
+
+  <section class="view" id="view-council" hidden>
+    <div class="grid2">
+      <div class="card">
+        <h3>Convene the council</h3>
+        <p class="muted" style="margin-top:0">A durable 3-stage deliberation: first opinions → anonymized peer review → chairman synthesis. Every model call is a Temporal Activity.</p>
+        <label>Question</label>
+        <textarea id="c-q">Should CVE findings in the Juice Shop container image block a production deploy, given the app is internet-facing and several critical CVEs have fixes available?</textarea>
+        <label>Context (treated as untrusted data)</label>
+        <textarea id="c-ctx">Image bkimminich/juice-shop:v20.5.0. Trivy reports 10 CRITICAL and 54 HIGH vulnerabilities; critical ones include crypto-js PBKDF2 weakness and handlebars JavaScript injection. Service is exposed over plaintext HTTP with permissive CORS.</textarea>
+        <button class="btn primary" id="c-go" style="margin-top:10px">Convene council</button>
+        <div id="c-err" class="err"></div>
+        <h2 style="margin-top:18px">Recent deliberations</h2>
+        <ul class="list" id="c-list"></ul>
+      </div>
+      <div class="card" id="c-out"><div class="empty">No deliberation selected.</div></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-catalog" hidden></section>
+</main>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- helpers
+// Everything rendered from findings/targets is attacker-influenced: always escape.
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = (s) => document.querySelector(s);
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { "content-type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  return r.json();
+};
+const SEV = ["critical", "high", "medium", "low", "info"];
+const SEVCOL = { critical: "var(--crit)", high: "var(--high)", medium: "var(--med)", low: "var(--low)", info: "var(--info)" };
+const ago = (iso) => { if (!iso) return ""; const s = (Date.now() - new Date(iso)) / 1000;
+  return s < 60 ? `${Math.floor(s)}s ago` : s < 3600 ? `${Math.floor(s/60)}m ago` : `${Math.floor(s/3600)}h ago`; };
+const fmtUsd = (n) => `$${(n || 0).toFixed(4)}`;
+let CFG = null, SEL = null, SELC = null, OPEN = new Set(), TOOLTIER = {};
+
+// ---------------------------------------------------------------- nav
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section.view").forEach(v => v.hidden = v.id !== `view-${b.dataset.view}`);
+});
+
+// ---------------------------------------------------------------- config / presets / catalog
+async function loadConfig() {
+  CFG = await api("/api/config");
+  CFG.catalog.forEach(t => TOOLTIER[t.name] = t.tier);
+  $("#temporal-link").href = `${CFG.temporal_ui}/namespaces/${CFG.namespace}/workflows`;
+  $("#models").textContent = `triage: ${CFG.default_model} · council: ${CFG.council.members.length} members`;
+  $("#presets").innerHTML = Object.entries(CFG.presets).map(([k, label]) =>
+    `<button class="btn ${k === "full" ? "primary" : ""}" data-preset="${esc(k)}">${esc(label)}<small>${esc(k)}</small></button>`).join("");
+  document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => launch(b.dataset.preset, b));
+  $("#view-catalog").innerHTML = `
+    <div class="card"><h3>Allow-listed tool catalog</h3>
+      <p class="muted" style="margin-top:0">The agent plans; these deterministic, scope-checked Activities act. The model can only <i>name</i> a tool below with schema-checked params. There is no shell tool. Anything else is denied by <span class="mono">policy_gate</span>.</p>
+      <table><tr><th>Tool</th><th>Tier</th><th>Task queue</th><th>Retries</th><th>Params schema</th><th>Description</th></tr>
+      ${CFG.catalog.map(t => `<tr><td class="mono">${esc(t.name)}</td><td><span class="tier ${esc(t.tier)}">${esc(t.tier)}</span></td>
+        <td class="mono">${esc(t.task_queue)}</td><td>${t.idempotent ? "up to 3" : "exactly 1"}</td>
+        <td class="mono" style="max-width:260px">${esc(JSON.stringify(t.params_schema.properties || {}))}</td><td>${esc(t.description)}</td></tr>`).join("")}
+      </table></div>
+    <div class="grid2">
+      <div class="card"><h3>policy_gate: deterministic, in this order</h3>
+        <ol style="margin:0;padding-left:18px">
+          <li><b>Scope</b>: target parses, is not excluded (<i>excludes always win</i>), and is in scope. Deny by default.</li>
+          <li><b>Tool</b>: exists in the catalog, tier ≤ RoE max tier, params match its schema.</li>
+          <li><b>Window &amp; budget</b>: inside the RoE time window, under action and LLM-spend limits.</li>
+          <li><b>Approval</b>: INTRUSIVE / EXPLOIT need a named approver (Temporal Update + validator).</li>
+        </ol>
+        <p class="muted">Checked in the workflow <i>and</i> again inside the tool Activity.</p></div>
+      <div class="card"><h3>Model configuration (BYO via LiteLLM)</h3>
+        <div class="mono">triage / default: ${esc(CFG.default_model)}</div>
+        <div class="mono">council members: ${CFG.council.members.map(esc).join(", ")}</div>
+        <div class="mono">chairman: ${esc(CFG.council.chairman)}</div>
+        <div class="mono">council triggers: ${CFG.council.triggers.map(esc).join(", ")}</div>
+        <div class="mono">council max cost: $${esc(CFG.council.max_cost_usd)}</div></div>
+    </div>`;
+}
+
+async function launch(preset, btn) {
+  btn.disabled = true;
+  try { const r = await api("/api/engagements/lab", { method: "POST", body: JSON.stringify({ preset }) });
+        SEL = r.workflow_id; OPEN.clear(); await refreshList(); await refreshSel(); }
+  catch (e) { alert(e.message); } finally { btn.disabled = false; }
+}
+
+// ---------------------------------------------------------------- engagement list
+async function refreshList() {
+  const rows = await api("/api/engagements");
+  if (!SEL && rows.length) SEL = rows[0].workflow_id;
+  $("#eng-list").innerHTML = rows.length ? rows.map(r => `
+    <li class="${r.workflow_id === SEL ? "sel" : ""}" data-id="${esc(r.workflow_id)}">
+      <span class="dot ${esc(r.status)}"></span><span class="mono" style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(r.workflow_id.replace(/^engagement-/, ""))}</span>
+      <span class="muted">${esc(ago(r.started))}</span></li>`).join("") : `<li class="muted">none yet</li>`;
+  document.querySelectorAll("#eng-list li[data-id]").forEach(li => li.onclick = () => { SEL = li.dataset.id; OPEN.clear(); refreshList(); refreshSel(); });
+}
+
+// ---------------------------------------------------------------- engagement detail
+function sevBar(findings) {
+  const c = Object.fromEntries(SEV.map(s => [s, 0]));
+  findings.forEach(tf => c[tf.finding.severity]++);
+  const total = findings.length || 1;
+  return `<div class="bar">${SEV.map(s => c[s] ? `<div style="width:${100*c[s]/total}%;background:${SEVCOL[s]}" title="${s}: ${c[s]}"></div>` : "").join("")}</div>
+    <div class="row muted" style="font-size:12px">${SEV.map(s => `<span><span class="sev ${s}">${s}</span> ${c[s]}</span>`).join("")}</div>`;
+}
+
+function actionsTable(plan, outcomes) {
+  const byId = Object.fromEntries((outcomes || []).map(o => [o.action_id, o]));
+  return `<table><tr><th>Action</th><th>Tool</th><th>Tier</th><th>Target</th><th>Outcome</th><th>policy_gate / result</th></tr>
+    ${plan.map(a => { const o = byId[a.action_id]; const tier = TOOLTIER[a.tool];
+      return `<tr><td class="mono">${esc(a.action_id)}</td><td class="mono">${esc(a.tool)}</td>
+        <td>${tier ? `<span class="tier ${esc(tier)}">${esc(tier)}</span>` : `<span class="pill denied">not in catalog</span>`}</td>
+        <td class="mono">${esc(a.target)}</td>
+        <td>${o ? `<span class="pill ${esc(o.outcome)}">${esc(o.outcome)}</span>` : `<span class="pill">pending</span>`}</td>
+        <td>${o ? (o.reason ? esc(o.reason) : `${o.findings} findings`) : `<span class="muted">${esc(a.rationale)}</span>`}</td></tr>`; }).join("")}</table>`;
+}
+
+function findingsTable(findings) {
+  const sorted = [...findings].sort((a, b) => SEV.indexOf(a.finding.severity) - SEV.indexOf(b.finding.severity));
+  return `<table><tr><th>Severity</th><th>Status</th><th>Finding</th><th>Asset</th><th>Tool</th></tr>
+    ${sorted.map(tf => { const f = tf.finding; const k = f.dedup_key || (f.rule_id + f.asset.identifier);
+      const t = tf.triage || {}; const open = OPEN.has(k);
+      return `<tr class="click" data-k="${esc(k)}"><td><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span>
+          ${t.original_severity && t.original_severity !== f.severity ? `<div class="muted" style="font-size:11px">tool: ${esc(t.original_severity)}</div>` : ""}</td>
+        <td><span class="pill">${esc(f.status)}</span>${t.council ? ` <span class="pill allow">council</span>` : ""}</td>
+        <td>${esc(f.title)}${f.cve ? ` <span class="mono muted">${esc(f.cve)}</span>` : ""}${f.cwe ? ` <span class="mono muted">${esc(f.cwe)}</span>` : ""}</td>
+        <td class="mono" style="max-width:280px;overflow-wrap:anywhere">${esc(f.asset.identifier)}</td><td class="mono">${esc(f.tool)}</td></tr>
+        ${open ? `<tr><td colspan="5"><div class="detail">${esc(f.description)}
+${t.model ? `\nTriage [${esc(t.model)}] (confidence ${esc(t.confidence)}): ${esc(t.rationale)}` : "\nNot triaged (outside triage cap or triage disabled)."}
+${(t.guardrails || []).length ? `\nGuardrails applied: ${t.guardrails.map(esc).join("; ")}` : ""}
+${t.council ? `\nCouncil (confidence ${esc(t.council.confidence)}): ${esc(t.council.answer)}\nDissent: ${esc(t.council.dissent)}` : ""}
+${f.evidence_ref ? `\nEvidence: s3://praetor-evidence/${esc(f.evidence_ref)}` : ""}</div></td></tr>` : ""}`; }).join("")}</table>`;
+}
+
+function verdictCard(v) {
+  return `<div class="card"><div class="row"><div><div class="muted" style="font-size:11px">CONFIDENCE</div><div class="conf">${Math.round(v.confidence*100)}%</div></div>
+      <div><div class="muted" style="font-size:11px">AGREEMENT</div><div class="conf">${Math.round(v.agreement*100)}%</div></div>
+      <div><div class="muted" style="font-size:11px">COST</div><div class="conf">${fmtUsd(v.total_cost_usd)}</div></div>
+      ${v.degraded ? `<span class="pill approval_expired">degraded</span>` : ""}</div>
+    <div class="mono muted" style="margin:6px 0">${esc(v.deliberation_id)}</div>
+    <h3 style="margin-top:10px">Chairman (${esc(v.chairman)})</h3><div class="detail">${esc(v.answer)}</div>
+    <div><b>Dissent:</b> ${esc(v.dissent || "none")}</div>
+    <h3 style="margin-top:12px">Peer ranking (anonymized)</h3>
+    <table><tr><th>#</th><th>Label</th><th>Model</th><th>Avg rank</th><th>Votes</th></tr>
+      ${v.aggregate_ranking.map((m, i) => `<tr><td>${i+1}</td><td>${esc(m.label)}</td><td class="mono">${esc(m.model)}</td><td>${esc(m.average_rank)}</td><td>${esc(m.votes)}</td></tr>`).join("")}</table>
+    <details style="margin-top:10px"><summary class="muted">First opinions &amp; reviews</summary>
+      ${v.opinions.map(o => `<div class="detail"><b class="mono">${esc(o.model)}</b>${o.ok ? "" : ` <span class="pill denied">failed: ${esc(o.error)}</span>`}\n${esc(o.content)}</div>`).join("")}
+      ${v.reviews.map(r => `<div class="detail"><b class="mono">review by ${esc(r.reviewer)}</b>: ${esc(r.ranking.join(" > "))}\n${esc(r.critique)}</div>`).join("")}
+    </details>
+    ${(v.notes || []).length ? `<div class="muted">Notes: ${v.notes.map(esc).join("; ")}</div>` : ""}</div>`;
+}
+
+async function refreshAudit() {
+  try { const rows = await api(`/api/engagements/${encodeURIComponent(SEL)}/audit`);
+    const el = $("#audit"); if (!el) return;
+    el.innerHTML = rows.length ? rows.map(r => `<div><span class="muted">${esc(new Date(r.at).toLocaleTimeString())}</span>
+      <span class="mono">${esc(r.type)}</span><span>${esc(r.actor)}${r.action_id ? ` · ${esc(r.action_id)}` : ""}
+      ${r.detail && r.detail.decision ? ` · <span class="pill ${esc(r.detail.decision)}">${esc(r.detail.decision)}</span> ${esc(r.detail.reason || "")}` : ""}
+      ${r.detail && r.detail.task ? ` · ${esc(r.detail.task)} ${esc(r.detail.tokens)} tok ${fmtUsd(r.detail.cost_usd)}` : ""}</span></div>`).join("")
+      : `<div class="muted">no audit events yet</div>`;
+  } catch (e) { /* db may lag; ignore */ }
+}
+
+async function refreshSel() {
+  if (!SEL) return;
+  // Don't re-render under someone typing an approver name.
+  const ae = document.activeElement;
+  if (ae && ae.tagName === "INPUT" && $("#view-engagements").contains(ae)) return;
+  let d; try { d = await api(`/api/engagements/${encodeURIComponent(SEL)}`); } catch (e) { return; }
+  const res = d.result, snap = d.snapshot;
+  const plan = res ? null : snap ? snap.plan : null;
+  const budget = (res || snap || {}).budget || {};
+  const wfLink = `${CFG.temporal_ui}/namespaces/${CFG.namespace}/workflows/${encodeURIComponent(d.workflow_id)}`;
+  let html = `<div class="row" style="justify-content:space-between"><div>
+      <h3 class="mono">${esc(d.workflow_id)}</h3>
+      <div class="muted">${esc((snap && snap.label) || "")} · status <b>${esc(d.status)}</b>
+        ${snap ? ` · phase <span class="phase">${esc(snap.phase)}</span>` : ""} · started ${esc(ago(d.started))}</div></div>
+      <a href="${esc(wfLink)}" target="_blank" rel="noopener">Open history in Temporal ↗</a></div>
+    <div class="row" style="margin:12px 0">
+      <div class="stat"><b>${budget.actions_taken ?? 0}</b><span>actions run</span></div>
+      <div class="stat"><b>${res ? res.findings.length : (snap ? snap.findings : 0)}</b><span>findings</span></div>
+      <div class="stat"><b>${(budget.llm_tokens ?? 0).toLocaleString()}</b><span>LLM tokens</span></div>
+      <div class="stat"><b>${fmtUsd(budget.llm_cost_usd)}</b><span>LLM spend</span></div>
+      <div class="stat"><b>${res ? res.council.length : (snap ? snap.council_convened : 0)}</b><span>council</span></div></div>`;
+  if (snap && snap.pending_approvals.length) {
+    html += `<div class="card" style="border-color:#5a4520"><h3>Awaiting human approval</h3>
+      ${snap.pending_approvals.map(a => `<div style="margin:6px 0"><span class="mono">${esc(a.action_id)}</span> · ${esc(a.tool)} → <span class="mono">${esc(a.target)}</span>
+        <div class="approve" style="margin-top:6px"><input placeholder="approver (must be on the RoE)" id="ap-${esc(a.action_id)}">
+        <button class="btn primary" data-approve="${esc(a.action_id)}">Approve</button></div></div>`).join("")}<div id="ap-err" class="err"></div></div>`;
+  }
+  const outcomes = res ? res.actions : snap ? snap.actions : [];
+  const planRows = plan || outcomes.map(o => ({ action_id: o.action_id, tool: o.tool, target: o.target, rationale: "" }));
+  html += `<div class="card"><h2>Plan → policy_gate → execution</h2>${actionsTable(planRows, outcomes)}</div>`;
+  if (res) {
+    html += `<div class="card"><h2>Findings (${res.findings.length})</h2>${sevBar(res.findings)}
+      <div style="margin-top:10px">${res.findings.length ? findingsTable(res.findings) : `<div class="muted">No findings.</div>`}</div>
+      ${(res.notes || []).length ? `<div class="muted" style="margin-top:8px">Notes: ${res.notes.map(esc).join("; ")}</div>` : ""}</div>`;
+    if (res.council.length) html += `<h2>LLM Council verdicts</h2>${res.council.map(verdictCard).join("")}`;
+  } else if (d.status === "RUNNING") {
+    html += `<div class="card muted">Running… findings appear when the workflow completes. Live state comes from a Temporal query.</div>`;
+  }
+  html += `<div class="card"><h2>Audit trail (SIEM mirror; Temporal history is authoritative)</h2><div class="timeline" id="audit"></div></div>`;
+  $("#view-engagements").innerHTML = html;
+  document.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => { const k = tr.dataset.k; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); refreshSel(); });
+  document.querySelectorAll("[data-approve]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.approve, who = $(`#ap-${CSS.escape(id)}`).value.trim();
+    try { await api(`/api/engagements/${encodeURIComponent(SEL)}/approvals`, { method: "POST", body: JSON.stringify({ action_id: id, approver: who }) }); refreshSel(); }
+    catch (e) { $("#ap-err").textContent = `Rejected by workflow validator: ${e.message}`; }
+  });
+  refreshAudit();
+}
+
+// ---------------------------------------------------------------- council view
+async function refreshCouncilList() {
+  const rows = await api("/api/council");
+  $("#c-list").innerHTML = rows.length ? rows.map(r => `<li data-id="${esc(r.workflow_id)}" class="${r.workflow_id === SELC ? "sel" : ""}">
+    <span class="dot ${esc(r.status)}"></span><span class="mono" style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(r.workflow_id)}</span>
+    <span class="muted">${esc(ago(r.started))}</span></li>`).join("") : `<li class="muted">none yet</li>`;
+  document.querySelectorAll("#c-list li[data-id]").forEach(li => li.onclick = () => { SELC = li.dataset.id; refreshCouncilList(); refreshCouncil(); });
+}
+async function refreshCouncil() {
+  if (!SELC) return;
+  let d; try { d = await api(`/api/council/${encodeURIComponent(SELC)}`); } catch (e) { return; }
+  const order = ["first_opinions", "peer_review", "chairman"];
+  const cur = d.verdict ? "done" : d.stage || "pending";
+  const idx = cur === "done" ? 3 : order.indexOf(cur);
+  const stages = `<div class="stages">${["1 · First opinions", "2 · Anonymized peer review", "3 · Chairman synthesis"].map((s, i) =>
+    `<div class="stage ${i < idx ? "done" : i === idx ? "on" : ""}">${s}</div>`).join("")}</div>`;
+  $("#c-out").innerHTML = `<h3>Deliberation</h3>${stages}<div class="muted">status ${esc(d.status)}${d.stage ? ` · stage ${esc(d.stage)}` : ""}
+    · <a target="_blank" rel="noopener" href="${esc(CFG.temporal_ui)}/namespaces/${esc(CFG.namespace)}/workflows/${encodeURIComponent(SELC)}">history ↗</a></div>
+    ${d.verdict ? verdictCard(d.verdict) : ""}`;
+}
+$("#c-go").onclick = async () => {
+  $("#c-err").textContent = "";
+  try { const r = await api("/api/council", { method: "POST", body: JSON.stringify({ question: $("#c-q").value, context: $("#c-ctx").value }) });
+        SELC = r.workflow_id; await refreshCouncilList(); await refreshCouncil(); }
+  catch (e) { $("#c-err").textContent = e.message; }
+};
+
+// ---------------------------------------------------------------- loop
+(async () => {
+  await loadConfig();
+  await refreshList(); await refreshSel(); await refreshCouncilList();
+  setInterval(async () => {
+    try { await refreshList();
+      if (!$("#view-engagements").hidden) await refreshSel();
+      if (!$("#view-council").hidden) { await refreshCouncilList(); await refreshCouncil(); } } catch (e) {}
+  }, 2500);
+})();
+</script>
+</body>
+</html>

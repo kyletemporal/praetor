@@ -11,13 +11,20 @@ import hashlib
 import string
 from collections.abc import Iterable, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from praetor.domain.models import Finding, FindingStatus, LLMUsage, RiskTier, Severity
 
 
 class _M(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+def _unique_members(v: tuple[str, ...]) -> tuple[str, ...]:
+    # Members are identified by model string (labels, self-exclusion in peer review).
+    if len(set(v)) != len(v):
+        raise ValueError("council members must be distinct models")
+    return v
 
 
 # --------------------------------------------------------------------------- policy / trigger
@@ -31,6 +38,8 @@ class CouncilPolicy(_M):
     trigger_statuses: tuple[FindingStatus, ...] = (FindingStatus.NEEDS_CONFIRMATION,)
     max_cost_usd: float = Field(default=1.0, ge=0.0)
     enabled: bool = True
+
+    _members = field_validator("members")(classmethod(lambda cls, v: _unique_members(v)))
 
 
 def should_convene(
@@ -60,6 +69,8 @@ class CouncilRequest(_M):
     members: tuple[str, ...] = Field(min_length=1)
     chairman: str
     max_cost_usd: float = 1.0
+
+    _members = field_validator("members")(classmethod(lambda cls, v: _unique_members(v)))
 
 
 class Opinion(_M):

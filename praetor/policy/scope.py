@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from urllib.parse import urlsplit
 
-from praetor.domain.models import Scope
+from praetor.domain.models import IMAGE_REF_RE, Scope
 
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 
@@ -28,6 +28,7 @@ class TargetKind(StrEnum):
     IP = "ip"
     REPO = "repo"
     ACCOUNT = "account"
+    IMAGE = "image"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +70,11 @@ def parse_target(target: str) -> ParsedTarget:
         if not _REPO.match(repo):
             raise InvalidTargetError(f"bad repo target {t!r}")
         return ParsedTarget(TargetKind.REPO, repo)
+    if t.startswith("image:"):
+        img = t[6:].lower()
+        if not IMAGE_REF_RE.match(img) or (":" not in img.rsplit("/", 1)[-1] and "@" not in img):
+            raise InvalidTargetError(f"image targets must be pinned (tag or digest): {t!r}")
+        return ParsedTarget(TargetKind.IMAGE, img)
     if t.startswith("account:"):
         acct = t[8:]
         if not _ACCOUNT.match(acct):
@@ -122,6 +128,19 @@ def domain_matches(host: str, pattern: str) -> bool:
     return host == pattern
 
 
+def _image_repo(ref: str) -> str:
+    ref = ref.split("@", 1)[0]
+    last = ref.rsplit("/", 1)[-1]
+    return ref[: len(ref) - len(last)] + last.split(":", 1)[0]
+
+
+def image_matches(ref: str, pattern: str) -> bool:
+    """`pattern` is an exact ref, or `repo:*` meaning any tag/digest of exactly that repo."""
+    if pattern.endswith(":*"):
+        return _image_repo(ref) == pattern[:-2]
+    return ref == pattern
+
+
 def ip_in(ip: IPAddress, entry: str) -> bool:
     try:
         net = ipaddress.ip_network(entry, strict=False)
@@ -144,6 +163,9 @@ def is_excluded(t: ParsedTarget, scope: Scope) -> str | None:
             case TargetKind.REPO | TargetKind.ACCOUNT:
                 if t.value.lower() == ex.lower():
                     return ex
+            case TargetKind.IMAGE:
+                if image_matches(t.value, ex.lower()):
+                    return ex
     return None
 
 
@@ -159,6 +181,8 @@ def is_allowed(t: ParsedTarget, scope: Scope) -> str | None:
             return next((r for r in scope.repos if r.lower() == t.value), None)
         case TargetKind.ACCOUNT:
             return next((a for a in scope.account_ids if a == t.value), None)
+        case TargetKind.IMAGE:
+            return next((i for i in scope.images if image_matches(t.value, i)), None)
     return None  # pragma: no cover
 
 

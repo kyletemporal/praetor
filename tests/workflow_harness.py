@@ -57,6 +57,7 @@ def make_worker(
             llm.council_review,
             llm.council_chair,
             p.persist_finding,
+            p.persist_findings,
             p.record_audit,
         ],
     )
