@@ -1,0 +1,141 @@
+# PRAETOR M0 lab. Scope-locked: the ONLY reachable target is OWASP Juice Shop on the
+# internal `praetor-lab-targets` network (no egress, no route to infra). Tool sandboxes are
+# launched by the worker onto that network only; the worker itself is NOT on it.
+#
+#   docker compose -f lab/docker-compose.yml up -d --build
+#   uv run python scripts/run_engagement.py
+#
+# Temporal UI: http://localhost:8233   MinIO console: http://localhost:9001
+
+name: praetor-lab
+
+x-praetor-env: &praetor-env
+  TEMPORAL_ADDRESS: temporal:7233
+  TEMPORAL_NAMESPACE: praetor
+  DATABASE_URL: postgresql+asyncpg://praetor:praetor@postgres:5432/praetor
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_ACCESS_KEY_ID: praetor
+  S3_SECRET_ACCESS_KEY: praetor-dev-secret
+  S3_BUCKET: praetor-evidence
+  OLLAMA_API_BASE: http://ollama:11434
+  DEFAULT_MODEL: ${DEFAULT_MODEL:-ollama/qwen2.5:1.5b}
+  COUNCIL_MODELS: ${COUNCIL_MODELS:-ollama/qwen2.5:1.5b}
+  CHAIRMAN_MODEL: ${CHAIRMAN_MODEL:-ollama/qwen2.5:1.5b}
+  SANDBOX_MODE: docker
+  SANDBOX_NETWORK: praetor-lab-targets
+  HTTPX_IMAGE: projectdiscovery/httpx:v1.13.1
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+
+services:
+  # ------------------------------------------------------------------ infrastructure
+  temporal:
+    image: temporalio/temporal:1.10.2
+    command:
+      - server
+      - start-dev
+      - --ip=0.0.0.0
+      - --ui-ip=0.0.0.0
+      - --db-filename=/home/temporal/temporal.db
+      - --namespace=praetor
+      - --namespace=praetor-intrusive   # reserved for the isolated intrusive pool (M1)
+    ports: ["7233:7233", "8233:8233"]
+    volumes: ["temporal-data:/home/temporal"]
+    networks: [core]
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "namespace", "describe", "-n", "praetor", "--address", "localhost:7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: praetor
+      POSTGRES_PASSWORD: praetor
+      POSTGRES_DB: praetor
+    ports: ["5432:5432"]
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+    networks: [core]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U praetor"]
+      interval: 3s
+      retries: 30
+
+  minio:
+    # Upstream minio/minio images are no longer published on Docker Hub; this is the
+    # last Bitnami build. Override with MINIO_IMAGE for any S3-compatible server.
+    image: ${MINIO_IMAGE:-bitnamilegacy/minio:latest}
+    environment:
+      MINIO_ROOT_USER: praetor
+      MINIO_ROOT_PASSWORD: praetor-dev-secret
+      MINIO_DEFAULT_BUCKETS: praetor-evidence
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio-data:/bitnami/minio/data"]
+    networks: [core]
+
+  ollama:
+    # Self-hosted model so the lab runs with no API keys. Swap DEFAULT_MODEL to any
+    # LiteLLM model string (anthropic/..., openai/..., gemini/...) to BYO a provider.
+    image: ollama/ollama:latest
+    volumes: ["ollama-data:/root/.ollama"]
+    networks: [core]
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_MODEL:-qwen2.5:1.5b}"]
+    depends_on: [ollama]
+    networks: [core]
+    restart: "no"
+
+  # ------------------------------------------------------------------ praetor
+  migrate:
+    build: { context: .., dockerfile: lab/Dockerfile }
+    environment: *praetor-env
+    command: ["alembic", "upgrade", "head"]
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [core]
+    restart: "no"
+
+  worker:
+    build: { context: .., dockerfile: lab/Dockerfile }
+    environment: *praetor-env
+    command: ["python", "-m", "praetor.workers.passive"]
+    # M0 ONLY: the worker launches ephemeral, hardened tool containers via the host Docker
+    # daemon. The socket is root-equivalent; M1 replaces this with a dedicated sandbox
+    # service (gVisor/Firecracker) and the intrusive pool gets its own namespace/network.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    depends_on:
+      temporal: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      minio: { condition: service_started }
+      juice-shop: { condition: service_started }
+    networks: [core]   # deliberately NOT on praetor-lab-targets
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ targets (in scope)
+  juice-shop:
+    image: bkimminich/juice-shop:v20.5.0
+    networks:
+      targets:
+        ipv4_address: 172.30.99.10
+        aliases: [juice-shop]
+    labels: { praetor.target: "true" }
+
+networks:
+  core: {}
+  targets:
+    name: praetor-lab-targets   # fixed name: SANDBOX_NETWORK refers to it
+    internal: true              # no egress, no host route
+    ipam:
+      config:
+        - subnet: 172.30.99.0/24
+
+volumes:
+  temporal-data: {}
+  pg-data: {}
+  minio-data: {}
+  ollama-data: {}
