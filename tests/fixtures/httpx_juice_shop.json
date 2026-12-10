@@ -1,0 +1,41 @@
+{
+ "port": "3000",
+ "url": "http://juice-shop:3000",
+ "input": "http://juice-shop:3000",
+ "title": "OWASP Juice Shop",
+ "scheme": "http",
+ "content_type": "text/html",
+ "method": "GET",
+ "host": "juice-shop",
+ "host_ip": "172.21.0.2",
+ "path": "/",
+ "header": {
+  "accept_ranges": "bytes",
+  "access_control_allow_origin": "*",
+  "cache_control": "public, max-age=0",
+  "content_type": "text/html; charset=UTF-8",
+  "date": "Thu, 10 Dec 2026 15:35:07 GMT",
+  "etag": "W/\"2700-1a256f57e78\"",
+  "last_modified": "Tue, 08 Dec 2026 18:40:59 GMT",
+  "permissions_policy": "payment=(self)",
+  "vary": "Accept-Encoding",
+  "x_content_type_options": "nosniff",
+  "x_frame_options": "SAMEORIGIN",
+  "x_recruiting": "/#/jobs"
+ },
+ "time": "6.203917ms",
+ "a": [
+  "172.21.0.2"
+ ],
+ "words": 474,
+ "lines": 33,
+ "status_code": 200,
+ "content_length": 9984,
+ "failed": false,
+ "knowledgebase": {
+  "pHash": 0
+ },
+ "resolvers": [
+  "127.0.0.11:53"
+ ]
+}

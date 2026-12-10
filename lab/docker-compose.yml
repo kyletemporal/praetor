@@ -1,0 +1,181 @@
+# PRAETOR M0 lab. Scope-locked: the ONLY reachable target is OWASP Juice Shop on the
+# internal `praetor-lab-targets` network (no egress, no route to infra). Tool sandboxes are
+# launched by the worker onto that network only; the worker itself is NOT on it.
+#
+#   docker compose -f lab/docker-compose.yml up -d --build
+#   open http://localhost:8080          # Agent Command Center
+#
+# Temporal UI: http://localhost:8233   MinIO console: http://localhost:9001
+#
+# Models and API keys come from ../.env (repo root, gitignored); without it the lab falls
+# back to the local Ollama model.
+
+name: praetor-lab
+
+x-praetor-env: &praetor-env
+  TEMPORAL_ADDRESS: temporal:7233
+  TEMPORAL_NAMESPACE: praetor
+  DATABASE_URL: postgresql+asyncpg://praetor:praetor@postgres:5432/praetor
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_ACCESS_KEY_ID: praetor
+  S3_SECRET_ACCESS_KEY: praetor-dev-secret
+  S3_BUCKET: praetor-evidence
+  OLLAMA_API_BASE: http://ollama:11434
+  SANDBOX_MODE: docker
+  SANDBOX_NETWORK: praetor-lab-targets
+  SCANNER_EGRESS_NETWORK: praetor-scanner-egress
+  SCAN_CACHE_VOLUME: praetor-scan-cache
+  HTTPX_IMAGE: projectdiscovery/httpx:v1.13.1
+  TRIVY_IMAGE: aquasec/trivy:0.58.1
+  CHECKOV_IMAGE: bridgecrew/checkov:latest
+  TEMPORAL_UI_URL: http://localhost:8233
+
+x-env-file: &env-file
+  # Model choice + provider keys (DEFAULT_MODEL, COUNCIL_MODELS, CHAIRMAN_MODEL,
+  # ANTHROPIC_API_KEY, ...). Optional: absent => local Ollama defaults.
+  - path: ../.env
+    required: false
+
+services:
+  # ------------------------------------------------------------------ infrastructure
+  temporal:
+    image: temporalio/temporal:1.10.2
+    command:
+      - server
+      - start-dev
+      - --ip=0.0.0.0
+      - --ui-ip=0.0.0.0
+      - --db-filename=/home/temporal/temporal.db
+      - --namespace=praetor
+      - --namespace=praetor-intrusive   # reserved for the isolated intrusive pool (M1)
+    ports: ["7233:7233", "8233:8233"]
+    volumes: ["temporal-data:/home/temporal"]
+    networks: [core]
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "namespace", "describe", "-n", "praetor", "--address", "localhost:7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: praetor
+      POSTGRES_PASSWORD: praetor
+      POSTGRES_DB: praetor
+    ports: ["5432:5432"]
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+    networks: [core]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U praetor"]
+      interval: 3s
+      retries: 30
+
+  minio:
+    # Upstream minio/minio images are no longer published on Docker Hub; this is the
+    # last Bitnami build. Override with MINIO_IMAGE for any S3-compatible server.
+    image: ${MINIO_IMAGE:-bitnamilegacy/minio:latest}
+    environment:
+      MINIO_ROOT_USER: praetor
+      MINIO_ROOT_PASSWORD: praetor-dev-secret
+      MINIO_DEFAULT_BUCKETS: praetor-evidence
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio-data:/bitnami/minio/data"]
+    networks: [core]
+
+  ollama:
+    # Self-hosted model so the lab runs with no API keys. Swap DEFAULT_MODEL to any
+    # LiteLLM model string (anthropic/..., openai/..., gemini/...) to BYO a provider.
+    image: ollama/ollama:latest
+    volumes: ["ollama-data:/root/.ollama"]
+    networks: [core]
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_MODEL:-qwen2.5:1.5b}"]
+    depends_on: [ollama]
+    networks: [core]
+    restart: "no"
+
+  # ------------------------------------------------------------------ praetor
+  migrate:
+    build: { context: .., dockerfile: lab/Dockerfile }
+    environment: *praetor-env
+    command: ["alembic", "upgrade", "head"]
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [core]
+    restart: "no"
+
+  iac-seed:
+    # Copies the deliberately-misconfigured IaC target into a named volume that the
+    # Checkov sandbox mounts read-only, and prepares the scanner cache volume.
+    image: alpine:3
+    volumes:
+      - ./targets/iac:/seed:ro
+      - lab-iac:/out
+      - scan-cache:/cache
+    command: ["sh", "-c", "rm -rf /out/* && cp -a /seed/. /out/ && chmod -R a+rX /out && mkdir -p /cache/trivy && chown -R 65534:65534 /cache"]
+    networks: [scanner-egress]   # also makes compose create the scanner network
+    restart: "no"
+
+  worker:
+    build: { context: .., dockerfile: lab/Dockerfile }
+    environment: *praetor-env
+    env_file: *env-file
+    command: ["python", "-m", "praetor.workers.passive"]
+    # M0 ONLY: the worker launches ephemeral, hardened tool containers via the host Docker
+    # daemon. The socket is root-equivalent; M1 replaces this with a dedicated sandbox
+    # service (gVisor/Firecracker) and the intrusive pool gets its own namespace/network.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    depends_on:
+      temporal: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      minio: { condition: service_started }
+      juice-shop: { condition: service_started }
+      iac-seed: { condition: service_completed_successfully }
+    networks: [core]   # deliberately NOT on praetor-lab-targets
+    restart: unless-stopped
+
+  api:
+    # Agent Command Center + control-plane API: http://localhost:8080
+    build: { context: .., dockerfile: lab/Dockerfile }
+    environment: *praetor-env
+    env_file: *env-file
+    command: ["uvicorn", "praetor.control_plane.api:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports: ["8080:8080"]
+    depends_on:
+      temporal: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    networks: [core]
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ targets (in scope)
+  juice-shop:
+    image: bkimminich/juice-shop:v20.5.0
+    networks:
+      targets:
+        ipv4_address: 172.30.99.10
+        aliases: [juice-shop]
+    labels: { praetor.target: "true" }
+
+networks:
+  core: {}
+  scanner-egress:
+    # Artifact scanners (Trivy) need the vuln DB + registry; they get egress here and
+    # nothing else: not the targets network, not core, no Docker socket.
+    name: praetor-scanner-egress
+  targets:
+    name: praetor-lab-targets   # fixed name: SANDBOX_NETWORK refers to it
+    internal: true              # no egress, no host route
+    ipam:
+      config:
+        - subnet: 172.30.99.0/24
+
+volumes:
+  lab-iac: { name: praetor-lab-iac }
+  scan-cache: { name: praetor-scan-cache }
+  temporal-data: {}
+  pg-data: {}
+  minio-data: {}
+  ollama-data: {}
