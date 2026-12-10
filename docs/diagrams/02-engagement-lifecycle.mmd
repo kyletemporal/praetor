@@ -1,0 +1,38 @@
+sequenceDiagram
+  autonumber
+  actor Op as Operator
+  participant UI as Command Center
+  participant WF as ScanWorkflow (Temporal)
+  participant G as policy_gate
+  participant A as Activities (worker)
+  participant S as Sandbox tool
+  participant L as LLM (Claude)
+  participant C as LLM Council
+  Op->>UI: Launch preset (signed RoE + plan)
+  UI->>WF: start_workflow
+  loop each proposed action
+    WF->>G: scope → tool/tier/params → window/budget → approval
+    alt DENY
+      G-->>WF: denied + reason (audited)
+    else NEEDS_APPROVAL (M1 intrusive)
+      WF-->>UI: pending approval
+      Op->>WF: approve (Temporal Update + validator)
+    else ALLOW
+      WF->>A: run_tool
+      A->>G: re-check scope (defence in depth)
+      A->>S: argv only, no shell, own network
+      S-->>A: raw output (untrusted)
+      A-->>WF: sanitized Findings + evidence ref
+    end
+  end
+  WF->>A: invoke_llm (triage top N)
+  A->>L: findings fenced as untrusted
+  L-->>A: verdicts (untrusted)
+  A-->>WF: verdicts
+  Note over WF: apply_triage guardrails:<br/>±1 severity, no FP on HIGH/CRIT
+  opt critical / needs confirmation
+    WF->>C: child workflow deliberation
+    C-->>WF: verdict + agreement + dissent
+  end
+  WF->>A: persist_findings + record_audit
+  UI->>WF: query snapshot → render

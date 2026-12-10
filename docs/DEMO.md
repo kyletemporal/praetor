@@ -43,7 +43,7 @@ never makes them, and the gate runs again inside the activity before anything ex
 
 ### 3. Full sweep (5 min): preset **Full sweep**
 Web probe (httpx) + container CVEs (Trivy on Juice Shop's image) + IaC posture (Checkov on
-deliberately bad Terraform/K8s). Each tool runs in its own throwaway container: read-only
+deliberately bad Terraform/K8s) + hard-coded secrets (TruffleHog on a lab app). Each tool runs in its own throwaway container: read-only
 filesystem, no capabilities, non-root, and its own network (Checkov has *no* network).
 
 While it runs, open the engagement in the Temporal UI to show the event history. That history
@@ -59,6 +59,16 @@ When it completes (a few minutes with Opus):
   independently, review each other anonymously, and a chairman synthesizes. Show the agreement
   score and dissent.
 - Audit timeline at the bottom.
+
+### 3b. Secrets (1 min): preset **Hard-coded secrets**
+TruffleHog finds the AWS, GitHub, Stripe and Slack credentials planted in the lab app. Points:
+- The secrets are **generated fresh at lab start-up** and match no real account. Nothing
+  secret-shaped is in git.
+- **Unverified on purpose.** Verifying a key means logging in to AWS or Stripe with it, which is
+  an active action against a third party. PRAETOR's passive tier can't do it; M1 adds it behind
+  human approval.
+- Expand a finding to see a fingerprint and file:line, **never the value**. Evidence in MinIO is
+  scrubbed the same way, and the tool discards its own result if a value ever slips through.
 
 ### 4. Ad-hoc council (2 min): **LLM Council** tab
 Example: *"Checkov flags an S3 bucket with public-read ACL that hosts our marketing site's
@@ -92,6 +102,6 @@ the LLM planner loop. Every proposal still goes through the same gate.
 |---|---|
 | UI blank / 502 | `docker compose -f lab/docker-compose.yml up -d api` |
 | Engagement stuck `RUNNING` | Temporal UI → workflow → pending activities; `logs worker` |
-| `triage unavailable` | key/model wrong in `.env`; restart `worker api` after editing |
+| `triage unavailable … LLMProviderError` | key/model wrong in `.env`; restart `worker api` after editing |
 | Trivy slow first time | DB download (~60 MB); it's cached after the warm-up run |
 | Reset everything | `docker compose -f lab/docker-compose.yml down -v` (wipes history + findings) |

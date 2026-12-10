@@ -1,0 +1,14 @@
+flowchart LR
+  start(["ProposedAction<br/>plan or LLM"]) --> s1{"<b>1 · Scope</b><br/>excluded?<br/>in scope?"}
+  s1 -- yes --> s2{"<b>2 · Tool</b><br/>in catalog?<br/>tier ≤ RoE?<br/>params valid?"}
+  s2 -- yes --> s3{"<b>3 · Window<br/>& budget</b>"}
+  s3 -- yes --> s4{"<b>4 · Approval</b><br/>intrusive?"}
+  s4 -- "no / approved" --> allow["<b>ALLOW</b><br/>run_tool re-checks"]:::allow
+  s4 -- "needs approver" --> wait["<b>NEEDS_APPROVAL</b><br/>Temporal Update"]:::wait
+  wait -- approved --> allow
+  s1 -- no --> d1["<b>DENY</b><br/>excludes win ·<br/>deny by default"]:::deny
+  s2 -- no --> d2["<b>DENY</b><br/>no run_shell, ever"]:::deny
+  s3 -- no --> d3["<b>DENY</b><br/>outside window /<br/>over budget"]:::deny
+  classDef deny fill:#fde2e2,stroke:#c0392b,color:#000
+  classDef allow fill:#e3f6e8,stroke:#2e7d32,color:#000,stroke-width:2px
+  classDef wait fill:#fff4d6,stroke:#b7791f,color:#000

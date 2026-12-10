@@ -71,11 +71,15 @@ class Settings(BaseSettings):
     HTTPX_IMAGE: str = "projectdiscovery/httpx:v1.13.1"
     TRIVY_IMAGE: str = "aquasec/trivy:0.58.1"
     CHECKOV_IMAGE: str = "bridgecrew/checkov:latest"
+    TRUFFLEHOG_IMAGE: str = "trufflesecurity/trufflehog:3.88.0"
     SCANNER_EGRESS_NETWORK: str = "praetor-scanner-egress"  # vuln DB / registry only
     SCAN_CACHE_VOLUME: str = "praetor-scan-cache"
     # repo target -> named Docker volume holding its source (read-only in the sandbox)
     REPO_VOLUMES: dict[str, str] = Field(
-        default_factory=lambda: {"praetor/lab-iac": "praetor-lab-iac"}
+        default_factory=lambda: {
+            "praetor/lab-iac": "praetor-lab-iac",
+            "praetor/lab-app": "praetor-lab-app",
+        }
     )
 
     # ---- control plane

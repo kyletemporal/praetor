@@ -43,11 +43,11 @@ decides what is in scope.
 ## Build order
 
 - **M0 (done):** domain contracts, safety core (`policy_gate`), LiteLLM gateway, PASSIVE tools
-  (`http_probe`, `trivy_image`, `checkov_iac`), ScanWorkflow (run tool → triage → council →
+  (`http_probe`, `trivy_image`, `checkov_iac`, `trufflehog_secrets` — unverified/offline), ScanWorkflow (run tool → triage → council →
   persist; behaviour changes gated by `workflow.patched("council-on-tool-severity-v1")` and
   `"persist-batch-v1"`), passive worker, Agent Command Center (`control_plane/`), lab
   (Temporal, Postgres, MinIO, Ollama, Juice Shop, lab IaC), LLM Council workflow, tests.
-- **M1:** ACTIVE tooling (nuclei/naabu/subfinder) behind the gate; isolated intrusive pool
+- **M1:** ACTIVE tooling (nuclei/naabu/subfinder, verified TruffleHog) behind the gate; isolated intrusive pool
   (own namespace `praetor-intrusive`, task queue, network, gVisor/Firecracker), reached
   from the engagement namespace via **Nexus**; resolved-IP scope re-check before execution;
   replace the M0 docker-socket sandbox with a dedicated sandbox service.
@@ -64,7 +64,10 @@ decides what is in scope.
   register it in `tools/catalog.py`, and normalize output into `Finding`s with sanitized text.
 - Changing a workflow? Keep it replay-safe (use `workflow.patched()` for behaviour changes),
   then re-record histories: `PRAETOR_RECORD_HISTORIES=1 uv run pytest tests/replay`.
-- Do not build active/intrusive tooling until M1 is reviewed and approved.
+- Do not build active/intrusive tooling until M1 is reviewed and approved. Secret *verification*
+  (authenticating to a provider with a found credential) is ACTIVE, not passive.
+- Secrets tools must never return secret values: allow-list fields, fingerprint, and
+  `assert_no_leak` (see `tools/trufflehog_tool.py`).
 
 ## Commands
 
