@@ -19,11 +19,13 @@ and never decides what is in scope. See [CLAUDE.md](CLAUDE.md) for the ten invar
   window/budget → approval. Deny by default; excludes always win. Re-checked inside the tool activity.
 - **LLM gateway:** `LLMProvider` protocol + `LiteLLMProvider` (BYO: Anthropic, OpenAI, Google,
   Bedrock, Azure, OpenRouter, vLLM, Ollama), structured output via instructor, per-call token/cost usage.
-- **Three PASSIVE tools**, each in a hardened, ephemeral container (read-only rootfs, no caps,
+- **Four PASSIVE tools**, each in a hardened, ephemeral container (read-only rootfs, no caps,
   non-root, resource limits, per-tool network):
   - `http_probe`: ProjectDiscovery httpx against in-scope URLs (lab-internal network only)
   - `trivy_image`: Aqua Trivy CVE scan of a pinned container image (egress for the vuln DB only)
   - `checkov_iac`: Checkov posture scan of Terraform/Kubernetes in a repo volume (`--network none`)
+  - `trufflehog_secrets`: TruffleHog hard-coded-secrets scan of a repo volume, **unverified**
+    (`--no-verification`, `--network none`); secret values are withheld from findings and evidence
 - **Agent Command Center** at <http://localhost:8080>: launch engagements, watch the plan go
   through `policy_gate`, approve actions, browse triaged findings and council verdicts, ask the
   council ad-hoc questions. See [docs/DEMO.md](docs/DEMO.md).
@@ -72,7 +74,7 @@ The lab serves it at <http://localhost:8080> (FastAPI + a static UI). JSON API:
 ```
 GET  /api/config                       models, council, presets, tool catalog
 GET  /api/engagements                  list ScanWorkflows
-POST /api/engagements/lab {preset}     web | image | iac | full | scope-test
+POST /api/engagements/lab {preset}     web | image | iac | secrets | full | scope-test
 POST /api/engagements                  arbitrary EngagementSpec
 GET  /api/engagements/{id}             live snapshot (query) or final result
 POST /api/engagements/{id}/approvals   approve a pending action (Temporal Update)
@@ -90,7 +92,8 @@ praetor/
   domain/         Pydantic contracts + pure logic (council aggregation, triage guardrails)
   policy/         policy_gate, scope matching, sanitization: pure, workflow-safe
   llm/            LLMProvider / LiteLLMProvider, council prompts + stage calls
-  tools/          ToolSpec catalog, hardened docker sandbox, http_probe, trivy_image, checkov_iac
+  tools/          ToolSpec catalog, hardened docker sandbox, http_probe, trivy_image, checkov_iac,
+                  trufflehog_secrets
   activities/     run_tool, invoke_llm (triage), council stages, persist_finding, record_audit
   workflows/      ScanWorkflow, CouncilDeliberationWorkflow (import only domain/ + policy/)
   workers/        passive worker (praetor-passive); intrusive pool placeholder (M1)

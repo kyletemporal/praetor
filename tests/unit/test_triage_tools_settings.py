@@ -141,7 +141,7 @@ def test_httpx_refuses_results_from_excluded_resolved_ip() -> None:
 
 
 def test_catalog_is_passive_only_in_m0() -> None:
-    assert set(CATALOG) == {"http_probe", "trivy_image", "checkov_iac"}
+    assert set(CATALOG) == {"http_probe", "trivy_image", "checkov_iac", "trufflehog_secrets"}
     assert all(s.tier is RiskTier.PASSIVE and s.idempotent for s in CATALOG.values())
     assert not any("shell" in n or "exec" in n for n in CATALOG)
     assert sorted(t.name for t in as_mcp_tools()) == sorted(CATALOG)
@@ -210,3 +210,43 @@ def test_model_routing() -> None:
     s = Settings(_env_file=None, MODEL_ROUTES={"triage": "openai/gpt-5"})
     assert s.model_for("triage") == "openai/gpt-5"
     assert s.model_for("planner") == s.DEFAULT_MODEL
+
+
+def test_llm_errors_are_mapped_to_readable_non_retryable_failures() -> None:
+    from pydantic import BaseModel, ValidationError
+    from temporalio.exceptions import ApplicationError
+
+    from praetor.activities.llm import _readable_llm_error
+
+    class AuthenticationError(Exception):
+        pass
+
+    class Attempt:
+        def __init__(self, exc: Exception) -> None:
+            self.exception = exc
+
+    class InstructorRetryException(Exception):  # noqa: N818 - matched by name, like the real one
+        def __init__(self, exc: Exception) -> None:
+            super().__init__("<failed_attempts>")
+            self.failed_attempts = [Attempt(exc)]
+
+    class M(BaseModel):
+        x: int
+
+    try:
+        M.model_validate({})
+    except ValidationError as ve:
+        verr = ve
+
+    schema = _readable_llm_error(InstructorRetryException(verr))
+    assert isinstance(schema, ApplicationError)
+    assert schema.type == "TriageSchemaMismatch"
+    assert schema.non_retryable
+
+    auth = _readable_llm_error(InstructorRetryException(AuthenticationError("key sk-xyz bad")))
+    assert isinstance(auth, ApplicationError)
+    assert auth.type == "LLMProviderError"
+    assert "sk-xyz" not in str(auth)
+
+    transient = TimeoutError("slow")
+    assert _readable_llm_error(transient) is transient

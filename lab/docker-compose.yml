@@ -28,6 +28,7 @@ x-praetor-env: &praetor-env
   HTTPX_IMAGE: projectdiscovery/httpx:v1.13.1
   TRIVY_IMAGE: aquasec/trivy:0.58.1
   CHECKOV_IMAGE: bridgecrew/checkov:latest
+  TRUFFLEHOG_IMAGE: trufflesecurity/trufflehog:3.88.0
   TEMPORAL_UI_URL: http://localhost:8233
 
 x-env-file: &env-file
@@ -109,13 +110,16 @@ services:
 
   iac-seed:
     # Copies the deliberately-misconfigured IaC target into a named volume that the
-    # Checkov sandbox mounts read-only, and prepares the scanner cache volume.
+    # Checkov sandbox mounts read-only, builds the lab app (with freshly generated FAKE
+    # secrets, never committed) for TruffleHog, and prepares the scanner cache volume.
     image: alpine:3
     volumes:
       - ./targets/iac:/seed:ro
+      - ./targets/app:/seed-app:ro
       - lab-iac:/out
+      - lab-app:/out-app
       - scan-cache:/cache
-    command: ["sh", "-c", "rm -rf /out/* && cp -a /seed/. /out/ && chmod -R a+rX /out && mkdir -p /cache/trivy && chown -R 65534:65534 /cache"]
+    command: ["sh", "-c", "rm -rf /out/* && cp -a /seed/. /out/ && chmod -R a+rX /out && sh /seed-app/seed.sh /seed-app /out-app && mkdir -p /cache/trivy && chown -R 65534:65534 /cache"]
     networks: [scanner-egress]   # also makes compose create the scanner network
     restart: "no"
 
@@ -174,6 +178,7 @@ networks:
 
 volumes:
   lab-iac: { name: praetor-lab-iac }
+  lab-app: { name: praetor-lab-app }
   scan-cache: { name: praetor-scan-cache }
   temporal-data: {}
   pg-data: {}

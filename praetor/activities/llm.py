@@ -62,15 +62,7 @@ class LLMActivities:
                 messages, TriageModelOutput, model=inp.model, task="triage"
             )
         except Exception as e:
-            if type(e).__name__ == "InstructorRetryException":
-                # The model answered but never matched the schema; another attempt with the
-                # same model and input won't help. Fail fast with a readable reason.
-                raise ApplicationError(
-                    "model output did not match the triage schema after retries",
-                    type="TriageSchemaMismatch",
-                    non_retryable=True,
-                ) from e
-            raise
+            raise _readable_llm_error(e) from e
         return TriageOutput(verdicts=tuple(res.value.verdicts), usage=res.usage)
 
     # ---- council stages (one activity per model call)
@@ -92,3 +84,36 @@ class LLMActivities:
         return await council_stages.chair(
             self.provider, inp.chairman, inp.question, inp.context, inp.responses, inp.ranking
         )
+
+
+# Provider errors that retrying can't fix. Reported by class name only: provider messages can
+# echo request details, and nothing secret should land in the workflow history.
+_FATAL_PROVIDER_ERRORS = frozenset(
+    {"AuthenticationError", "PermissionDeniedError", "NotFoundError", "BadRequestError"}
+)
+
+
+def _readable_llm_error(e: Exception) -> Exception:
+    """Map gateway failures to short, non-retryable ApplicationErrors where retrying is futile;
+    anything else (rate limits, timeouts) is returned as-is so Temporal retries it."""
+    root: BaseException = e
+    if type(e).__name__ == "InstructorRetryException":
+        attempts = getattr(e, "failed_attempts", None) or []
+        last = getattr(attempts[-1], "exception", None) if attempts else None
+        root = last or e.__cause__ or e
+    name = type(root).__name__
+    if name == "ValidationError":
+        # The model answered but never matched the schema; the same input won't fix that.
+        return ApplicationError(
+            "model output did not match the triage schema after retries",
+            type="TriageSchemaMismatch",
+            non_retryable=True,
+        )
+    if name in _FATAL_PROVIDER_ERRORS:
+        return ApplicationError(
+            f"model provider rejected the request ({name}): check the API key and model "
+            "names in .env",
+            type="LLMProviderError",
+            non_retryable=True,
+        )
+    return e

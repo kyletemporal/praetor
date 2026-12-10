@@ -16,6 +16,10 @@ PRAETOR has two kinds of integration:
 | ProjectDiscovery **httpx** | scanner | PASSIVE | `http(s)://host` in scope | lab-internal network only |
 | Aqua **Trivy** | scanner | PASSIVE | `image:repo:tag` (pinned) | egress only for the vuln DB; cache volume |
 | **Checkov** | scanner | PASSIVE | `repo:name` (mounted volume) | `--network none`; offline severity mapping |
+| **TruffleHog** | scanner | PASSIVE | `repo:name` (mounted volume) | `--no-verification`, `--network none`; values withheld, SHA-256 fingerprint only |
+
+Verified TruffleHog (testing a found credential against its provider) is an **ACTIVE** action
+against a third party. It's planned for M1 as a separate tool that needs human approval.
 
 ## Roadmap
 

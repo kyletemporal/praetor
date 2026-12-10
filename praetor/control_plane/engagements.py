@@ -21,10 +21,12 @@ from praetor.workflows.scan import ScanWorkflow
 LAB_TARGET = "http://juice-shop:3000"
 LAB_IMAGE = "image:bkimminich/juice-shop:v20.5.0"
 LAB_IAC_REPO = "repo:praetor/lab-iac"
+LAB_APP_REPO = "repo:praetor/lab-app"
 LAB_SCOPE = Scope(
     domains=("juice-shop",),
     cidrs=("172.30.99.0/24",),  # the internal praetor-lab-targets network
-    repos=("praetor/lab-iac",),  # deliberately misconfigured IaC (lab/targets/iac)
+    # deliberately misconfigured IaC (lab/targets/iac) and an app with planted fake secrets
+    repos=("praetor/lab-iac", "praetor/lab-app"),
     images=("bkimminich/juice-shop:*",),
     excludes=("temporal", "postgres", "minio", "worker", "ollama", "api", "172.30.99.1"),
 )
@@ -46,6 +48,12 @@ _IAC = ProposedAction(
     tool="checkov_iac",
     target=LAB_IAC_REPO,
     rationale="CSPM/IaC: misconfigurations in the lab's Terraform and Kubernetes",
+)
+_SECRETS = ProposedAction(
+    action_id="secrets-1",
+    tool="trufflehog_secrets",
+    target=LAB_APP_REPO,
+    rationale="Secrets: hard-coded credentials in the lab app's source (unverified, offline)",
 )
 # Deliberately includes out-of-scope and unknown-tool proposals to show the gate.
 _SCOPE_TEST = (
@@ -80,7 +88,8 @@ PRESETS: dict[str, tuple[str, tuple[ProposedAction, ...]]] = {
     "web": ("Web probe (Juice Shop)", (_WEB,)),
     "image": ("Container image CVEs (Trivy)", (_IMAGE,)),
     "iac": ("IaC posture (Checkov)", (_IAC,)),
-    "full": ("Full sweep: web + image + IaC", (_WEB, _IMAGE, _IAC)),
+    "secrets": ("Hard-coded secrets (TruffleHog)", (_SECRETS,)),
+    "full": ("Full sweep: web + image + IaC + secrets", (_WEB, _IMAGE, _IAC, _SECRETS)),
     "scope-test": ("Scope-lock test (expect denials)", _SCOPE_TEST),
 }
 
